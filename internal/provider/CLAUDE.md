@@ -373,7 +373,9 @@ error names" (`maintenanceDecodeAdvice`).
   (`-refresh=false`, `terraform state rm`).
 - **Writes**: `Create` adopts any window the server acknowledged (non-zero `m.ID`) whose
   read-back failed, with a warning (`maintenanceCreated()`); the lost update event keeps
-  `createdWithoutEvent()`. `Update` likewise keeps what it sent when the read-back after a
+  `createdWithoutEvent()` and is the only outcome after which `Create` reads the window
+  back itself (`readBackCreatedMaintenance()`), because `CreateMaintenance` already does
+  once the event arrived. `Update` likewise keeps what it sent when the read-back after a
   landed write fails, and goes ahead without a stored window when the read before it
   cannot decode the window, because that update may be the repair.
 - `timeslot_list` has no `UseStateForUnknown`: the server recomputes it whenever the

@@ -308,6 +308,10 @@ func (r *MaintenanceResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
+	if errors.Is(err, kuma.ErrUpdateEventTimeout) {
+		created = readBackCreatedMaintenance(ctx, r.client, created, &resp.Diagnostics)
+	}
+
 	r.populateModelFromCreated(ctx, created, &data, &resp.Diagnostics)
 
 	// Populate state.
@@ -357,6 +361,31 @@ func maintenanceCreated(
 	addMaintenanceReadBackWarning(diags, "created", id, err)
 
 	return created, true
+}
+
+// readBackCreatedMaintenance reads back a window adopted after a lost update
+// event (kuma.ErrUpdateEventTimeout), for the values the server computes:
+// status, timezone_resolved and timezone_offset. It returns adopted, with a
+// warning in diags, when the read fails.
+//
+// Only that outcome needs it. CreateMaintenance reads the window back itself
+// once the update event arrived, but returns what was sent when it did not.
+// The wait may have ended with the client's operation timeout, which bounds
+// each command on its own, so ctx can still be good for another read.
+func readBackCreatedMaintenance(
+	ctx context.Context,
+	client maintenanceGetter,
+	adopted *maintenance.Maintenance,
+	diags *diag.Diagnostics,
+) *maintenance.Maintenance {
+	read, err := client.GetMaintenance(ctx, adopted.ID)
+	if err != nil {
+		addMaintenanceReadBackWarning(diags, "created", adopted.ID, err)
+
+		return adopted
+	}
+
+	return read
 }
 
 // maintenanceDecodeAdvice tells the user how to repair a maintenance window the
@@ -434,8 +463,9 @@ type maintenanceLister interface {
 	GetMaintenances(ctx context.Context) ([]maintenance.Maintenance, error)
 }
 
-// maintenanceGetter is the part of *kuma.Client storedMaintenance needs, a seam
-// so it can be exercised without a socket.io server.
+// maintenanceGetter is the part of *kuma.Client storedMaintenance and
+// readBackCreatedMaintenance need, a seam so they can be exercised without a
+// socket.io server.
 type maintenanceGetter interface {
 	// GetMaintenance asks the server for window id. A window it cannot decode
 	// comes back as nil with an error wrapping kuma.ErrMaintenanceDecode.
