@@ -32,7 +32,7 @@ output "keep_data_period_days" {
 
 - `check_update` (Boolean) Whether automatic update checks are enabled.
 - `chrome_executable` (String) Path to Chrome/Chromium executable for Real Browser monitoring.
-- `entry_page` (String) Entry page shown after login (e.g. `dashboard`).
+- `entry_page` (String) Entry page shown after login (e.g. `dashboard` or `statusPage-<slug>`).
 - `id` (String) Settings identifier (always `settings`).
 - `keep_data_period_days` (Number) Number of days to keep monitoring data.
 - `nscd` (Boolean) Whether NSCD (Name Service Cache Daemon) is enabled for DNS caching.

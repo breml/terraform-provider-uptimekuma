@@ -74,7 +74,7 @@ func (*SettingsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 			},
 			"entry_page": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Entry page shown after login (e.g. `dashboard`).",
+				MarkdownDescription: "Entry page shown after login (e.g. `dashboard` or `statusPage-<slug>`).",
 			},
 			"nscd": schema.BoolAttribute{
 				Computed:            true,
