@@ -116,7 +116,7 @@ func (*SettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"entry_page": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Entry page shown after login (e.g. `dashboard`).",
+				MarkdownDescription: "Entry page shown after login (e.g. `dashboard` or `statusPage-<slug>`).",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
