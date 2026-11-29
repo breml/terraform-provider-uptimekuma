@@ -202,34 +202,6 @@ provider "uptimekuma" {
 `user_agent` sets the User-Agent of every request. It defaults to
 `terraform-provider-uptimekuma/<provider version>`.
 
-### Authentication and `uptimekuma_settings`
-
-Uptime Kuma asks for the account password again whenever settings are written, so
-`uptimekuma_settings` needs `password` on the provider. A provider that authenticates with
-`session_token` alone can manage every other resource. A provider with `api_key` has no password
-either, and cannot have one next to the key, so manage `uptimekuma_settings` through a second
-provider configuration (an alias) that logs in with `username` and `password`. That works with the
-key in `UPTIMEKUMA_API_KEY` too, because a provider block with a login credential does not read it:
-
-```hcl
-provider "uptimekuma" {
-  endpoint = "https://uptime-kuma.example.com"
-  # api_key from UPTIMEKUMA_API_KEY
-}
-
-provider "uptimekuma" {
-  alias    = "settings"
-  endpoint = "https://uptime-kuma.example.com"
-  username = "admin"
-  password = var.uptimekuma_password
-}
-
-resource "uptimekuma_settings" "this" {
-  provider              = uptimekuma.settings
-  keep_data_period_days = 180
-}
-```
-
 ### Keeping credentials out of the configuration
 
 Provider attributes cannot be write-only, but Terraform never stores the provider configuration in

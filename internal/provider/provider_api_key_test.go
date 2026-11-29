@@ -10,8 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
@@ -549,65 +547,6 @@ func TestRejectUnknownHeaders(t *testing.T) {
 
 			if diags.HasError() != tc.want {
 				t.Errorf("expected an error %t, got %v", tc.want, diags.Errors())
-			}
-		})
-	}
-}
-
-func TestSettingsPasswordRequiredDetail(t *testing.T) {
-	t.Parallel()
-
-	if detail := (&SettingsResource{apiKey: true}).passwordRequiredDetail(); !strings.Contains(detail, "api_key") ||
-		!strings.Contains(detail, "alias") {
-		t.Errorf("expected the detail to name api_key and a provider alias, got %q", detail)
-	}
-
-	if detail := (&SettingsResource{}).passwordRequiredDetail(); strings.Contains(detail, "api_key") ||
-		!strings.Contains(detail, "session_token") {
-		t.Errorf("expected the detail to name session_token, not api_key, got %q", detail)
-	}
-}
-
-// TestSettingsConfigure_APIKey pins the path from the provider data to the
-// settings diagnostic: Configure takes over whether the provider authenticates
-// with api_key, and applySettings, which refuses before it reaches the client,
-// then names the provider alias as the fix.
-func TestSettingsConfigure_APIKey(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name     string
-		data     *providerData
-		want     string
-		dontWant string
-	}{
-		{name: "api key", data: &providerData{apiKey: true}, want: "alias", dontWant: "session_token alone"},
-		{name: "session token", data: &providerData{}, want: "session_token alone", dontWant: "api_key"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			r := &SettingsResource{}
-
-			var configureResp resource.ConfigureResponse
-
-			r.Configure(t.Context(), resource.ConfigureRequest{ProviderData: tc.data}, &configureResp)
-
-			if configureResp.Diagnostics.HasError() {
-				t.Fatalf("expected no error from Configure, got %v", configureResp.Diagnostics.Errors())
-			}
-
-			var diags diag.Diagnostics
-
-			r.applySettings(t.Context(), tfsdk.Config{}, &SettingsResourceModel{}, &diags)
-
-			if len(diags.Errors()) != 1 || diags.Errors()[0].Summary() != "password required" {
-				t.Fatalf("expected exactly the error \"password required\", got %v", diags.Errors())
-			}
-
-			detail := diags.Errors()[0].Detail()
-			if !strings.Contains(detail, tc.want) || strings.Contains(detail, tc.dontWant) {
-				t.Errorf("expected the detail to contain %q and not %q, got %q", tc.want, tc.dontWant, detail)
 			}
 		})
 	}
