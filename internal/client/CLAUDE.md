@@ -409,21 +409,16 @@ func runTests(m *testing.M) (exitcode int) {
         pool.Purge(container)
     }()
 
-    // The first connection runs autosetup, which creates the admin user. It is
-    // kept as the out-of-band client for the disappears tests instead of being
-    // closed, because creating another one would hit Uptime Kuma's login rate
-    // limit.
-    pool.Retry(func() error {
-        var err error
-        outOfBandClient, err = kuma.New(
-            context.Background(), endpoint, username, password, kuma.WithAutosetup(),
-        )
-
-        return err
-    })
+    // The first connection runs autosetup, which creates the admin user.
+    // setupKuma retries it until the server is ready. It is kept as the
+    // out-of-band client for the disappears tests instead of being closed,
+    // because creating another one would hit Uptime Kuma's login rate limit.
+    outOfBandClient, err = setupKuma(pool, endpoint)
+    // ... Error handling
 
     // Run tests. The provider opens the pooled connection itself, from
-    // Configure, and every test shares it.
+    // Configure. Every test shares it, except those that call
+    // testAccIsolatePool.
     return m.Run()
 }
 ```
