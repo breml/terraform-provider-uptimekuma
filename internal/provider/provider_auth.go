@@ -34,10 +34,9 @@ const sessionTokenDescription = "Session token from an earlier login, used inste
 	"value of the `better-auth.session_token` cookie, which lapses after 7 days without use and on a " +
 	"password change, so keep `username` and `password` next to it there. Set it alone, or together " +
 	"with `username` and `password`: the token is tried first, and the password login is the fallback " +
-	"for a token the server refuses, which the provider reports with a warning. `uptimekuma_settings` " +
-	"needs `password` on the provider, because Uptime Kuma asks for the account password again when " +
-	"settings are written. Can be set via `UPTIMEKUMA_SESSION_TOKEN` environment variable, which " +
-	"applies when the attribute is unset or empty."
+	"for a token the server refuses, which the provider reports with a warning. Can be set via " +
+	"`UPTIMEKUMA_SESSION_TOKEN` environment variable, which applies when the attribute is unset or " +
+	"empty."
 
 // totpSecretDescription documents the `totp_secret` attribute.
 const totpSecretDescription = "Shared secret of an account with two-factor authentication enabled, " +

@@ -28,10 +28,8 @@ const apiKeyDescription = "API key of an Uptime Kuma 3.0 server, used instead of
 	"Uptime Kuma 2.x has no API key login on the Socket.IO API. Set in the configuration, it keeps the " +
 	"provider from reading `UPTIMEKUMA_USERNAME`, `UPTIMEKUMA_PASSWORD`, `UPTIMEKUMA_SESSION_TOKEN` and " +
 	"`UPTIMEKUMA_TOTP_SECRET`; a login credential set in the configuration keeps it from reading " +
-	"`UPTIMEKUMA_API_KEY`. A server with authentication disabled ignores the key. `uptimekuma_settings` " +
-	"cannot be written with it, because Uptime Kuma asks for the account password whenever settings are " +
-	"written. Can be set via `UPTIMEKUMA_API_KEY` environment variable, which applies when the attribute " +
-	"is unset or empty."
+	"`UPTIMEKUMA_API_KEY`. A server with authentication disabled ignores the key. Can be set via " +
+	"`UPTIMEKUMA_API_KEY` environment variable, which applies when the attribute is unset or empty."
 
 // headersDescription documents the `headers` attribute.
 const headersDescription = "HTTP headers added to every request to Uptime Kuma, the Socket.IO handshake " +

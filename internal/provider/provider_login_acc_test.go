@@ -389,7 +389,8 @@ func TestAccProviderLogin(t *testing.T) {
 // testAccLoginSessionToken manages resources with nothing but a session token.
 // It recreates a notification deleted out of band, whose Read resyncs with the
 // token: by logging in with it again on 2.x, and by reconnecting with it as the
-// session cookie on 3.x.
+// session cookie on 3.x. It also creates and updates `uptimekuma_settings`,
+// which needs no password.
 func testAccLoginSessionToken(t *testing.T, server *loginServer) {
 	t.Helper()
 	testAccIsolatePool(t)
@@ -423,6 +424,14 @@ func testAccLoginSessionToken(t *testing.T, server *loginServer) {
 						),
 					},
 				},
+			},
+			{
+				Config:            config + testAccKeepDataSettings(90),
+				ConfigStateChecks: testAccKeepDataSettingsChecks(90),
+			},
+			{
+				Config:            config + testAccKeepDataSettings(30),
+				ConfigStateChecks: testAccKeepDataSettingsChecks(30),
 			},
 		},
 	})

@@ -196,7 +196,7 @@ provider "uptimekuma" {
 // endpoint and an API key. On Uptime Kuma 3.x it asserts the error for a key
 // the server rejects, manages resources with a valid key, recreates a
 // notification deleted out of band (its Read resyncs by reconnecting with the
-// key), and asserts that `uptimekuma_settings` reports the password it lacks.
+// key), and updates `uptimekuma_settings`, which needs no password.
 // On 2.x, which has no API key login, it asserts the error that says so.
 //
 // Not resource.ParallelTest: it changes "API and MCP", a setting of the whole
@@ -269,14 +269,13 @@ data "uptimekuma_tag" "test" {
 				},
 			},
 			{
-				// Uptime Kuma asks for the account password whenever settings
-				// are written, which a provider with api_key does not have.
-				Config: testAccProviderAPIKeyConfig(key) + resources + `
-resource "uptimekuma_settings" "test" {
-  keep_data_period_days = 180
-}
-`,
-				ExpectError: regexp.MustCompile(`(?s)password required.*authenticates\s+with\s+api_key`),
+				Config:            testAccProviderAPIKeyConfig(key) + resources + testAccKeepDataSettings(90),
+				ConfigStateChecks: testAccKeepDataSettingsChecks(90),
+			},
+			{
+				// Reset to the default so subsequent tests see a clean baseline.
+				Config:            testAccProviderAPIKeyConfig(key) + resources + testAccKeepDataSettings(180),
+				ConfigStateChecks: testAccKeepDataSettingsChecks(180),
 			},
 		},
 	})
@@ -322,6 +321,28 @@ resource "uptimekuma_notification_webhook" "test" {
   webhook_content_type = "json"
 }
 `, tagName, notificationName)
+}
+
+// testAccKeepDataSettings returns an `uptimekuma_settings` resource, which
+// TestAccProviderAPIKey and TestAccProviderLogin write without a password.
+func testAccKeepDataSettings(days int64) string {
+	return fmt.Sprintf(`
+resource "uptimekuma_settings" "test" {
+  keep_data_period_days = %[1]d
+}
+`, days)
+}
+
+// testAccKeepDataSettingsChecks checks the resource of testAccKeepDataSettings,
+// whose state holds what the server returned after the write.
+func testAccKeepDataSettingsChecks(days int64) []statecheck.StateCheck {
+	return []statecheck.StateCheck{
+		statecheck.ExpectKnownValue(
+			"uptimekuma_settings.test",
+			tfjsonpath.New("keep_data_period_days"),
+			knownvalue.Int64Exact(days),
+		),
+	}
 }
 
 // testAccDeleteNotificationByName deletes the notification with name through

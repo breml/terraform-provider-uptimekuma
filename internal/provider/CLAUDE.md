@@ -1436,11 +1436,14 @@ has no generic emit. The test is not parallel, because the setting is server-wid
 one connection that refuses any other configuration: `testAccIsolatePool` closes the pooled
 connection before and after it. The cleanup that turns "API and MCP" off and revokes the key
 (the `deleteAPIKey` socket event) is registered before enabling. A step deletes a notification out of band, so its
-Read resyncs through the API key reconnect and the plan recreates it. On 2.x it asserts the
+Read resyncs through the API key reconnect and the plan recreates it. Its last steps write
+`uptimekuma_settings` without a password and reset it: Uptime Kuma checks the password of a settings
+write only when it turns `disableAuth` on, which the client never sends. On 2.x it asserts the
 `kuma.ErrAPIKeyUnsupported` diagnostic instead.
 
 `TestAccProviderLogin` ([provider_login_acc_test.go](provider_login_acc_test.go)) logs in with
-`session_token` and `totp_secret`. It runs an Uptime Kuma container of its own
+`session_token` and `totp_secret`, and writes `uptimekuma_settings` with the token alone.
+It runs an Uptime Kuma container of its own
 (`testAccStartLoginServer`, on the `startKumaContainer` and `setupKuma` helpers `TestMain` uses too),
 because it enables two-factor authentication, which would break the password login of every other
 test, and needs more logins than the shared server's rate limit leaves room for. On 3.x it waits

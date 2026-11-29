@@ -247,7 +247,6 @@ func (p *UptimeKumaProvider) Configure(
 	pd := &providerData{
 		client:   kumaClient,
 		password: data.Password.ValueString(),
-		apiKey:   data.APIKey.ValueString() != "",
 	}
 
 	resp.DataSourceData = pd
