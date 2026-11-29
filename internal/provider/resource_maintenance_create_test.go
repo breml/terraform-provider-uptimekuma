@@ -117,6 +117,53 @@ func TestMaintenanceCreated(t *testing.T) {
 	}
 }
 
+func TestReadBackCreatedMaintenance(t *testing.T) {
+	t.Parallel()
+
+	decodeErr := fmt.Errorf("get maintenance 5: %w: bad date", kuma.ErrMaintenanceDecode)
+	adopted := &maintenance.Maintenance{ID: 5, Title: "sent"}
+	read := &maintenance.Maintenance{ID: 5, Title: "sent", Status: "scheduled"}
+
+	tests := map[string]struct {
+		client      fakeMaintenanceGetter
+		want        *maintenance.Maintenance
+		wantWarning string
+	}{
+		"the window read back replaces the adopted one": {
+			client: fakeMaintenanceGetter{window: read},
+			want:   read,
+		},
+		// The window exists, so a failed read must neither drop it nor fail the
+		// apply.
+		"a failed read keeps the adopted window": {
+			client:      fakeMaintenanceGetter{err: errors.New("socket closed")},
+			want:        adopted,
+			wantWarning: "socket closed",
+		},
+		"an undecodable window keeps the adopted window": {
+			client:      fakeMaintenanceGetter{err: decodeErr},
+			want:        adopted,
+			wantWarning: "fails until it is fixed",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var diags diag.Diagnostics
+
+			got := readBackCreatedMaintenance(t.Context(), test.client, adopted, &diags)
+			if got != test.want {
+				t.Errorf("want window %v, got %v", test.want, got)
+			}
+
+			checkOneDiag(t, "error", diags.Errors(), "")
+			checkOneDiag(t, "warning", diags.Warnings(), test.wantWarning)
+		})
+	}
+}
+
 // checkSummary expects exactly one diagnostic with summary want, or none when
 // want is empty.
 func checkSummary(t *testing.T, kind string, diags diag.Diagnostics, want string) {
