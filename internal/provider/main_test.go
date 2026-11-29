@@ -200,8 +200,11 @@ func runTests(m *testing.M) (exitcode int) {
 		// This first connection is kept as the out-of-band client for
 		// disappears tests.
 		//
-		// Together with the pooled provider connection this is all the suite
-		// signs in on this server. Keep it that way: a 3.x server allows three
+		// On 3.x it normally signs in twice: before the admin user exists,
+		// which the server refuses, and after the setup. Apart from that, the
+		// suite only signs in on this server to open the pooled provider
+		// connection: once, and again after a test that closes it, see
+		// testAccIsolatePool. Keep it that way: a 3.x server allows three
 		// sign-ins per ten seconds per address, so per-test logins would get
 		// rate limited. TestAccProviderLogin, which needs more of them, runs a
 		// server of its own.

@@ -149,10 +149,10 @@ provider "uptimekuma" {
 //
 // It uses the session of server.admin, which costs no sign-in. A 3.x server
 // replaces the session that confirms two-factor authentication (and the one
-// that disables it) and ends the old one, so from then on only the returned
-// token is valid and server.admin cannot log in again, which a resync does.
-// That is why this must never run on the session of outOfBandClient. On 2.x
-// the token stays the same.
+// that disables it) and ends the old one. From then on, use the returned token:
+// the old one is no longer valid, and server.admin cannot resync, because on
+// 3.x a resync reconnects with the session cookie. That is why this must never
+// run on the session of outOfBandClient. On 2.x the token stays the same.
 //
 // The go-uptime-kuma-client keeps its two-factor management test-only, so this
 // speaks to the server directly.
@@ -194,7 +194,12 @@ func enable2FAInContainer(container *dockertest.Resource, sessionToken string) (
 		return "", fmt.Errorf("script exited with %d: %s", exitCode, stderr.String())
 	}
 
-	return totpSecretFromURI(stdout.String())
+	secret, err := totpSecretFromURI(stdout.String())
+	if err != nil {
+		return "", fmt.Errorf("script printed %d bytes, stderr %q: %w", stdout.Len(), stderr.String(), err)
+	}
+
+	return secret, nil
 }
 
 // enable2FAOverHTTP turns two-factor authentication on through the better-auth
@@ -215,7 +220,7 @@ func enable2FAOverHTTP(t *testing.T, baseURL string, sessionToken string) (secre
 
 	secret, err = totpSecretFromURI(enabled.TOTPURI)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("totpURI in the response of two-factor/enable: %w", err)
 	}
 
 	code, err := totp.GenerateCode(secret, time.Now())
@@ -229,13 +234,19 @@ func enable2FAOverHTTP(t *testing.T, baseURL string, sessionToken string) (secre
 		return "", "", err
 	}
 
+	// Only the names go into the error, the values are credentials.
+	cookieNames := make([]string, 0, len(cookies))
+
 	for _, cookie := range cookies {
 		if cookie.Name == sessionCookieName && cookie.Value != "" {
 			return secret, cookie.Value, nil
 		}
+
+		cookieNames = append(cookieNames, cookie.Name)
 	}
 
-	return "", "", errors.New("the server did not replace the session that confirmed two-factor authentication")
+	return "", "", fmt.Errorf("two-factor/verify-totp set no %q cookie with a value, only the cookies %q",
+		sessionCookieName, cookieNames)
 }
 
 // postBetterAuth posts body as JSON with the session cookie, decodes the
@@ -287,7 +298,8 @@ func postBetterAuth(
 	if result != nil {
 		err = json.Unmarshal(data, result)
 		if err != nil {
-			return nil, fmt.Errorf("%s: decode response: %w", req.URL.Path, err)
+			return nil, fmt.Errorf("%s: decode response of type %q starting with %.200q: %w",
+				req.URL.Path, resp.Header.Get("Content-Type"), data, err)
 		}
 	}
 
@@ -310,9 +322,11 @@ func totpSecretFromURI(uri string) (string, error) {
 	return secret, nil
 }
 
-// TestAccProviderLogin logs the provider in to a real server with a
-// `session_token` and a `totp_secret`, without and with two-factor
-// authentication enabled on the account.
+// TestAccProviderLogin logs the provider in to a real server: with a
+// `session_token`, without and with two-factor authentication enabled on the
+// account, and with a `totp_secret` once it is enabled. It also covers a
+// rejected session token, without and with a password to fall back on, and a
+// missing `totp_secret`.
 //
 // The subtests depend on their order: two-factor authentication is enabled
 // halfway through. Not resource.ParallelTest: every subtest configures the
@@ -338,7 +352,8 @@ func TestAccProviderLogin(t *testing.T) {
 			`Uptime Kuma rejected the session token`)
 	})
 
-	// The setup of the server signed in.
+	// The setup signed in to a 3.x server twice: before the admin user existed,
+	// which the server refused, and after.
 	server.awaitSignInWindow()
 
 	t.Run("invalid session token with password", func(t *testing.T) {
@@ -372,8 +387,9 @@ func TestAccProviderLogin(t *testing.T) {
 }
 
 // testAccLoginSessionToken manages resources with nothing but a session token.
-// It recreates a notification deleted out of band, whose Read resyncs by
-// logging in with the token again.
+// It recreates a notification deleted out of band, whose Read resyncs with the
+// token: by logging in with it again on 2.x, and by reconnecting with it as the
+// session cookie on 3.x.
 func testAccLoginSessionToken(t *testing.T, server *loginServer) {
 	t.Helper()
 	testAccIsolatePool(t)

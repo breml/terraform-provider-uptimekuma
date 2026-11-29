@@ -306,8 +306,9 @@ data "uptimekuma_tag" "test" {
 }
 
 // testAccProviderAPIKeyResources is what TestAccProviderAPIKey manages with
-// the key: a tag, read from the server, and a notification, read from the
-// client's cache.
+// the key, and TestAccProviderLogin with a session token: a tag, read from the
+// server, and a notification, read from the client's cache. Both tests refer to
+// the resources by their addresses.
 func testAccProviderAPIKeyResources(tagName string, notificationName string) string {
 	return fmt.Sprintf(`
 resource "uptimekuma_tag" "test" {

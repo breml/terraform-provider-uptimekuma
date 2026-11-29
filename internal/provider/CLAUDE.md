@@ -1399,10 +1399,13 @@ _, err := r.client.AddMonitorTag(ctx, tagID, monitorID, value)
    connection below never succeeds
 5. Connect with `pool.Retry` (exponential backoff, up to dockertest's default 1 minute).
    This first connection runs autosetup, which creates the admin user
-6. Keep that connection as `outOfBandClient` rather than closing it, see below. With the
-   pooled provider connection that is the suite's whole sign-in budget: a 3.x server allows
-   three sign-ins per ten seconds per address, so do not add per-test logins
-7. Run all tests (provider creates its own pooled connection, shared across tests)
+6. Keep that connection as `outOfBandClient` rather than closing it, see below. On 3.x its setup
+   normally signs in twice. Apart from that, the suite only signs in on this server to open the
+   pooled provider connection: once, and again after a test that closes it (`testAccIsolatePool`).
+   A 3.x server allows three sign-ins per ten seconds per address, so do not add per-test logins
+   here. `TestAccProviderLogin`, which needs more of them, runs a server of its own
+7. Run all tests (provider creates its own pooled connection, shared across tests except
+   those that call `testAccIsolatePool`)
 8. Cleanup: disconnect `outOfBandClient`, close the pool, purge the container
 
 There is deliberately no `container.Expire`: dockertest implements it as an immediate
@@ -1494,11 +1497,13 @@ the whole Uptime Kuma instance or the pooled connection:
 Go's `testing` package runs all non-parallel top-level tests to completion *before*
 releasing any parallel ones, so these seven files are automatically isolated from the
 concurrent tests -- no extra synchronisation is required. ([provider_test.go](provider_test.go)
-also uses `resource.Test`, for `t.Setenv`, not for shared state.)
+and [provider_auth_test.go](provider_auth_test.go) also use `resource.Test`, for `t.Setenv`, not
+for shared state.)
 
-When adding a test that asserts on a list data source (e.g. `uptimekuma_maintenances`)
-or on a resource that mutates instance-wide state, use `resource.Test` and add it to the
-table above.
+When adding a test that asserts on a list data source (e.g. `uptimekuma_maintenances`),
+mutates instance-wide state, or connects with a provider configuration other than
+`providerConfig()`, use `resource.Test` and add it to the table above. A test that connects
+with another provider configuration must also call `testAccIsolatePool`.
 
 ### CI Sharding
 
