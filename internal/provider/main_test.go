@@ -69,6 +69,62 @@ var outOfBandClient *kuma.Client //nolint:gochecknoglobals // OK in tests.
 // testAccEnableAPIKey. It is nil unless TF_ACC is set.
 var kumaContainer *dockertest.Resource //nolint:gochecknoglobals // OK in tests.
 
+// startKumaContainer pulls the image to test against, creates a container based
+// on it and runs it. The caller purges the container.
+func startKumaContainer(pool *dockertest.Pool) (*dockertest.Resource, error) {
+	repository, tag := kumaImage()
+
+	container, err := pool.RunWithOptions(&dockertest.RunOptions{
+		Repository: repository,
+		Tag:        tag,
+		Env:        kumaContainerEnv(),
+	}, func(config *docker.HostConfig) {
+		// set AutoRemove to true so that stopped container goes away by itself
+		config.AutoRemove = true
+		config.RestartPolicy = docker.RestartPolicy{
+			Name: "no",
+		}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("run container %s:%s: %w", repository, tag, err)
+	}
+
+	return container, nil
+}
+
+// kumaEndpoint returns the URL of the Uptime Kuma in container.
+func kumaEndpoint(container *dockertest.Resource) string {
+	return "http://localhost:" + container.GetPort("3001/tcp")
+}
+
+// setupKuma waits for the Uptime Kuma at url, creates the admin user on it and
+// returns the client that did. It retries with an exponential backoff, because
+// the application in the container might not be ready to accept connections
+// yet.
+func setupKuma(pool *dockertest.Pool, url string) (*kuma.Client, error) {
+	var kumaClient *kuma.Client
+
+	err := pool.Retry(func() error {
+		var retryErr error
+		kumaClient, retryErr = kuma.New(
+			context.Background(),
+			url,
+			username,
+			password,
+			kuma.WithAutosetup(),
+			kuma.WithLogLevel(kuma.LogLevel(os.Getenv("SOCKETIO_LOG_LEVEL"))),
+			kuma.WithConnectTimeout(30*time.Second),
+		)
+
+		return retryErr
+	})
+	if err != nil {
+		return nil, fmt.Errorf("set up uptime kuma at %s: %w", url, err)
+	}
+
+	return kumaClient, nil
+}
+
 func TestMain(m *testing.M) {
 	//nolint:revive // Exit is needed to propagate exitcode set by deferred cleanup.
 	os.Exit(runTests(m))
@@ -90,20 +146,7 @@ func runTests(m *testing.M) (exitcode int) {
 			log.Fatalf("Could not connect to Docker: %v", err)
 		}
 
-		repository, tag := kumaImage()
-
-		// pulls an image, creates a container based on it and runs it
-		container, err := pool.RunWithOptions(&dockertest.RunOptions{
-			Repository: repository,
-			Tag:        tag,
-			Env:        kumaContainerEnv(),
-		}, func(config *docker.HostConfig) {
-			// set AutoRemove to true so that stopped container goes away by itself
-			config.AutoRemove = true
-			config.RestartPolicy = docker.RestartPolicy{
-				Name: "no",
-			}
-		})
+		container, err := startKumaContainer(pool)
 		if err != nil {
 			log.Fatalf("Could not start resource: %v", err)
 		}
@@ -152,30 +195,17 @@ func runTests(m *testing.M) (exitcode int) {
 			}
 		}()
 
-		endpoint = fmt.Sprintf("http://localhost:%s", container.GetPort("3001/tcp"))
+		endpoint = kumaEndpoint(container)
 
-		// exponential backoff-retry, because the application in the container
-		// might not be ready to accept connections yet. This first connection
-		// performs autosetup (creating the admin user) and is kept as the
-		// out-of-band client for disappears tests.
+		// This first connection is kept as the out-of-band client for
+		// disappears tests.
 		//
 		// Together with the pooled provider connection this is all the suite
-		// signs in. Keep it that way: a 3.x server allows three sign-ins per
-		// ten seconds per address, so per-test logins would get rate limited.
-		err = pool.Retry(func() error {
-			var retryErr error
-			outOfBandClient, retryErr = kuma.New(
-				context.Background(),
-				endpoint,
-				username,
-				password,
-				kuma.WithAutosetup(),
-				kuma.WithLogLevel(kuma.LogLevel(os.Getenv("SOCKETIO_LOG_LEVEL"))),
-				kuma.WithConnectTimeout(30*time.Second),
-			)
-
-			return retryErr
-		})
+		// signs in on this server. Keep it that way: a 3.x server allows three
+		// sign-ins per ten seconds per address, so per-test logins would get
+		// rate limited. TestAccProviderLogin, which needs more of them, runs a
+		// server of its own.
+		outOfBandClient, err = setupKuma(pool, endpoint)
 		if err != nil {
 			log.Printf("Could not connect to uptime kuma: %v", err)
 			return 1 // exitcode

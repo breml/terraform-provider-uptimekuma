@@ -258,7 +258,7 @@ data "uptimekuma_tag" "test" {
 				// believes the miss. A client authenticated by an API key holds
 				// no session token: the resync connects again with the key, and
 				// the plan recreates the notification.
-				PreConfig: func() { testAccDeleteNotificationByName(t, notificationName) },
+				PreConfig: func() { testAccDeleteNotificationByName(t, outOfBandClient, notificationName) },
 				Config:    testAccProviderAPIKeyConfig(key) + resources,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
@@ -324,14 +324,14 @@ resource "uptimekuma_notification_webhook" "test" {
 }
 
 // testAccDeleteNotificationByName deletes the notification with name through
-// outOfBandClient, behind the provider's back.
-func testAccDeleteNotificationByName(t *testing.T, name string) {
+// kumaClient, behind the provider's back.
+func testAccDeleteNotificationByName(t *testing.T, kumaClient *kuma.Client, name string) {
 	t.Helper()
 
 	ctx := t.Context()
 
 	find := func() int64 {
-		for _, notification := range outOfBandClient.GetNotifications(ctx) {
+		for _, notification := range kumaClient.GetNotifications(ctx) {
 			if notification.Name == name {
 				return notification.ID
 			}
@@ -342,7 +342,7 @@ func testAccDeleteNotificationByName(t *testing.T, name string) {
 
 	id := find()
 	if id == 0 {
-		err := outOfBandClient.Resync(ctx)
+		err := kumaClient.Resync(ctx)
 		if err != nil {
 			t.Fatalf("resync out-of-band client: %v", err)
 		}
@@ -354,7 +354,7 @@ func testAccDeleteNotificationByName(t *testing.T, name string) {
 		t.Fatalf("notification %q not found", name)
 	}
 
-	err := outOfBandClient.DeleteNotification(ctx, id)
+	err := kumaClient.DeleteNotification(ctx, id)
 	if err != nil {
 		t.Fatalf("delete notification %q out of band: %v", name, err)
 	}

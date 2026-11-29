@@ -1436,6 +1436,18 @@ connection before and after it. The cleanup that turns "API and MCP" off and rev
 Read resyncs through the API key reconnect and the plan recreates it. On 2.x it asserts the
 `kuma.ErrAPIKeyUnsupported` diagnostic instead.
 
+`TestAccProviderLogin` ([provider_login_acc_test.go](provider_login_acc_test.go)) logs in with
+`session_token` and `totp_secret`. It runs an Uptime Kuma container of its own
+(`testAccStartLoginServer`, on the `startKumaContainer` and `setupKuma` helpers `TestMain` uses too),
+because it enables two-factor authentication, which would break the password login of every other
+test, and needs more logins than the shared server's rate limit leaves room for. On 3.x it waits
+between sign-ins (`awaitSignInWindow`). `testAccEnable2FA` enables two-factor authentication without
+the client, whose commands for it are test-only: with a node script in the container on 2.x, over
+HTTP on 3.x. **A 3.x server replaces the session that confirms or disables two-factor authentication
+and ends the old one**, so never do either with the session of `outOfBandClient`; use the token
+`testAccEnable2FA` returns afterwards. `terraform-plugin-testing` cannot assert warnings, so the
+password fallback subtest calls `Configure` directly.
+
 `outOfBandClient` is deliberately separate from the provider's pooled connection: the
 disappears tests use it to delete a resource behind Terraform's back, which only
 simulates an external change if it does not go through the connection the provider
@@ -1466,8 +1478,8 @@ with `task testacc PARALLEL=4`.
 the test creates is uniquely named via `acctest.RandomWithPrefix`, and the test only
 asserts on resources it created itself.
 
-**Six test files must keep using `resource.Test`**, because they touch state shared by
-the whole Uptime Kuma instance:
+**Seven test files must keep using `resource.Test`**, because they touch state shared by
+the whole Uptime Kuma instance or the pooled connection:
 
 | File | Reason |
 | ------ | -------- |
@@ -1477,9 +1489,10 @@ the whole Uptime Kuma instance:
 | [resource_proxy_test.go](resource_proxy_test.go) | `default` and `apply_existing` rewrite every other proxy and monitor |
 | [resource_notification_apply_existing_test.go](resource_notification_apply_existing_test.go) | `apply_existing` attaches the notification to every monitor |
 | [provider_api_key_acc_test.go](provider_api_key_acc_test.go) | Toggles `apiEnabled` and swaps the pooled connection, see `testAccIsolatePool` |
+| [provider_login_acc_test.go](provider_login_acc_test.go) | Swaps the pooled connection, see `testAccIsolatePool` |
 
 Go's `testing` package runs all non-parallel top-level tests to completion *before*
-releasing any parallel ones, so these six files are automatically isolated from the
+releasing any parallel ones, so these seven files are automatically isolated from the
 concurrent tests -- no extra synchronisation is required. ([provider_test.go](provider_test.go)
 also uses `resource.Test`, for `t.Setenv`, not for shared state.)
 
