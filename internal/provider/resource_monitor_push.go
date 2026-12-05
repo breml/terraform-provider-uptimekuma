@@ -80,7 +80,10 @@ func (*MonitorPushResource) Metadata(
 // Schema returns the schema for the resource.
 func (*MonitorPushResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Push monitor resource",
+		MarkdownDescription: "Push monitor resource. Uptime Kuma 3.0 changed how pushes are handled: a push " +
+			"with `status=down` skips the retries (`max_retries`) and marks the monitor down at once, and as of " +
+			"3.0.0-beta.3 a push that does not change the status is not saved if one was already recorded in " +
+			"the same interval window; the server still answers it with `ok`.",
 		Attributes: withMonitorBaseAttributes(map[string]schema.Attribute{
 			"push_token": schema.StringAttribute{
 				MarkdownDescription: "Unique push token generated during resource creation. Used to construct the push URL: `{baseURL}/api/push/{pushToken}?status=up&msg=OK&ping=`.",

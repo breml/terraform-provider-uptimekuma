@@ -231,8 +231,13 @@ later.
 ## Compatibility
 
 This provider targets **Uptime Kuma 2.5.x and 3.0.x**. The acceptance tests run against
-`louislam/uptime-kuma:2.5.9`, and against the 3.0 nightly `louislam/uptime-kuma:nightly3` until
-Uptime Kuma 3.0 is released.
+`louislam/uptime-kuma:2.5.13`, against the 3.0 beta `louislam/uptime-kuma:3.0.0-beta.4`, and against
+the 3.0 nightly `louislam/uptime-kuma:nightly3` until Uptime Kuma 3.0 is released. The provider is
+built on go-uptime-kuma-client v0.9.0.
+
+The `endpoint` is the base URL of the Uptime Kuma instance, without a path: Uptime Kuma cannot be
+served under a sub-path, so the provider rejects an endpoint such as
+`https://example.com/uptime-kuma`.
 
 Uptime Kuma 3.0 replaces the socket login with an HTTP sign-in. The provider detects which one the
 server speaks, so the provider configuration is the same for both. On 3.0 the following applies:

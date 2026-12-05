@@ -74,9 +74,9 @@ cannot have defaults, so `resolveUserAgent` applies `terraform-provider-uptimeku
 **Configuration Validation**:
 
 - Endpoint: Always required (checked in `Configure`, where an empty value counts as missing).
-  `validateEndpoint` rejects one that does not parse or whose scheme is not http, https, ws or wss,
-  before connecting, without repeating the value: the client's own errors for both quote the raw
-  URL, password included
+  `validateEndpoint` rejects one that does not parse, whose scheme is not http, https, ws or wss, or
+  that has a path (Uptime Kuma cannot be served under a sub-path), before connecting, without
+  repeating the value: the client's own errors for all three quote the raw URL, password included
 - Unknown values: `Configure` rejects an `endpoint`, credential, `auth_scheme` or `user_agent` that is
   still unknown (`rejectUnknownConnectionAttributes`), and an unknown `headers` map or value
   (`rejectUnknownHeaders`), naming the attribute: the provider logs in during plan, and an unknown
@@ -1394,7 +1394,9 @@ _, err := r.client.AddMonitorTag(ctx, tagID, monitorID, value)
 2. Create Docker pool and ping daemon
 3. Run the Uptime Kuma container with `AutoRemove`, publishing its port 3001 on a random
    host port. The image is `UPTIME_KUMA_IMAGE` if set (CI also runs
-   `louislam/uptime-kuma:nightly3`), otherwise `defaultKumaImage` (`louislam/uptime-kuma:2.5.9`).
+   `louislam/uptime-kuma:3.0.0-beta.4` and `louislam/uptime-kuma:nightly3`), otherwise
+   `defaultKumaImage` (`louislam/uptime-kuma:2.5.13`). A 3.x-only test starts with
+   `testAccSkipBelowKumaMajor(t, 3)`, which reads `outOfBandClient.ServerVersion()`
    `UPTIME_KUMA_DISABLE_LEAK_PWD_CHECK=1` keeps a 3.x server from checking the test password
    against Have I Been Pwned
 4. Register the cleanup before connecting, so the container is purged even if the
@@ -1753,7 +1755,7 @@ Provider uses [../client](../client/CLAUDE.md) package for:
 
 ### go-uptime-kuma-client
 
-External dependency providing:
+External dependency (v0.9.0, on par with Uptime Kuma 2.5.13 and 3.0.0-beta.4) providing:
 
 - `kuma.Client` type
 - Monitor and notification types

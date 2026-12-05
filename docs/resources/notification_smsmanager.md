@@ -38,7 +38,7 @@ resource "uptimekuma_notification_smsmanager" "write_only" {
 ### Required
 
 - `name` (String) Notification name
-- `numbers` (String) Recipient phone number
+- `numbers` (String) Recipient phone number. Up to Uptime Kuma 3.0.0-beta.3, and on 2.x up to at least 2.5.13, the server does not URL-encode the number or the message, so a `&`, `#` or `+` in either cuts them off or is misread.
 
 ### Optional
 
@@ -49,7 +49,7 @@ resource "uptimekuma_notification_smsmanager" "write_only" {
 - `api_key_wo_version` (String) Any value that changes whenever `api_key_wo` changes, for example a counter or a hash of the secret's encrypted source. A change triggers an update that sends the current `api_key_wo`.
 - `apply_existing` (Boolean) Attach this notification to all existing monitors. This is a one-time action: it runs when the notification is created with `true`, or when the value changes from `false` to `true`. Other updates do not attach it again, so monitors you detach from the notification afterwards stay detached. Uptime Kuma does not store the value, so the provider does not refresh it from the server; the value in state is the one last applied. An imported notification starts with `false`, so the first apply of a configuration with `true` after an import attaches it to all monitors.
 - `is_default` (Boolean)
-- `message_type` (String) Message gateway type
+- `message_type` (String) Message gateway type. Takes effect as of Uptime Kuma 3.0; 2.x servers up to at least 2.5.13 store it, but always send `undefined` as the gateway.
 
 ### Read-Only
 

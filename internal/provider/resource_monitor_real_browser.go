@@ -136,7 +136,9 @@ func withRealBrowserMonitorAttributes(attrs map[string]schema.Attribute) map[str
 	}
 
 	attrs["screenshot_delay"] = schema.Int64Attribute{
-		MarkdownDescription: "Delay in milliseconds before taking a screenshot. Must be less than " +
+		MarkdownDescription: "Delay in milliseconds before taking a screenshot. As of Uptime Kuma 3.0 the check waits only " +
+			"for the page's `domcontentloaded` event, not for the network to be idle, so a page that renders " +
+			"late needs a delay to show up in the screenshot. Must be less than " +
 			"`interval * 500`, that is half the interval converted to milliseconds; the server rejects " +
 			"larger values and negative ones. The delay cannot be cleared through the API, so this " +
 			"attribute is computed: removing it from configuration keeps the value the server already " +

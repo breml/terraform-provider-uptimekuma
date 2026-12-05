@@ -96,9 +96,9 @@ func (*MonitorSNMPResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Sensitive:           true,
 			},
 			"snmp_v3_username": schema.StringAttribute{
-				MarkdownDescription: "SNMP v3 username (for SNMP version 3). Note: up to and including " +
-					"Uptime Kuma 2.5.0 the server stores this value but does not return it on read, so it " +
-					"cannot be detected as drift or recovered on import. Removing this field from " +
+				MarkdownDescription: "SNMP v3 username (for SNMP version 3). Note: before Uptime Kuma 2.5.13 " +
+					"and 3.0.0-beta.4 the server stores this value but does not return it on read, so it " +
+					"cannot be detected as drift or recovered on import there. Removing this field from " +
 					"configuration requires a `terraform apply` to synchronize state; `terraform plan` " +
 					"will always show a diff after removal until apply is run.",
 				Optional: true,
@@ -268,9 +268,9 @@ func populateSNMPMonitorBaseFields(snmpMonitor *monitor.SNMP, m *MonitorSNMPReso
 	}
 
 	m.DomainExpiryNotification = types.BoolValue(snmpMonitor.DomainExpiryNotification)
-	// snmp_v3_username is not echoed on read by the server. Preserve the
-	// configured value to avoid a perpetual diff; adopt the server value if a
-	// future version begins returning it.
+	// Uptime Kuma returns snmp_v3_username as of 2.5.13 and 3.0.0-beta.4.
+	// Older servers store it without echoing it, so keep the configured value
+	// when the server returns none.
 	if snmpMonitor.SNMPV3Username != nil && *snmpMonitor.SNMPV3Username != "" {
 		m.SNMPV3Username = types.StringValue(*snmpMonitor.SNMPV3Username)
 	}

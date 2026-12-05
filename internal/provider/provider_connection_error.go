@@ -347,9 +347,10 @@ func endpointParseReason(err error, endpoint string) string {
 	return reason.Error()
 }
 
-// validateEndpoint rejects an endpoint that does not parse as a URL, or whose
-// scheme is not one the client connects with (http, https, ws, wss). The
-// client rejects both as well, but with an error that quotes the raw URL,
+// validateEndpoint rejects an endpoint that does not parse as a URL, whose
+// scheme is not one the client connects with (http, https, ws, wss), or that
+// has a path, since Uptime Kuma cannot be served under a sub-path. The client
+// rejects all three as well, but with an error that quotes the raw URL,
 // password included, so it is checked here, before connecting, with a
 // diagnostic that does not repeat the value. An empty or unknown endpoint is
 // reported elsewhere in Configure.
@@ -374,14 +375,27 @@ func validateEndpoint(endpoint types.String, diags *diag.Diagnostics) {
 
 	switch strings.ToLower(parsed.Scheme) {
 	case "http", "https", "ws", "wss":
+	default:
+		diags.AddAttributeError(
+			path.Root("endpoint"),
+			"invalid endpoint",
+			fmt.Sprintf("The endpoint (or the environment variable UPTIMEKUMA_ENDPOINT) has the scheme %q, but "+
+				"Uptime Kuma is reached on http or https (ws and wss are accepted too). Set it to a URL such as "+
+				"https://uptime-kuma.example.com.", parsed.Scheme),
+		)
+
+		return
+	}
+
+	if strings.Trim(parsed.EscapedPath(), "/") == "" {
 		return
 	}
 
 	diags.AddAttributeError(
 		path.Root("endpoint"),
 		"invalid endpoint",
-		fmt.Sprintf("The endpoint (or the environment variable UPTIMEKUMA_ENDPOINT) has the scheme %q, but "+
-			"Uptime Kuma is reached on http or https (ws and wss are accepted too). Set it to a URL such as "+
-			"https://uptime-kuma.example.com.", parsed.Scheme),
+		"The endpoint (or the environment variable UPTIMEKUMA_ENDPOINT) has a path, but Uptime Kuma cannot "+
+			"be served under a sub-path. Remove the path and set it to a URL such as "+
+			"https://uptime-kuma.example.com.",
 	)
 }

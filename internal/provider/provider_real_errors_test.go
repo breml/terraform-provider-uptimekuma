@@ -244,9 +244,11 @@ func TestEndpointPasswordNeverShown(t *testing.T) {
 	str := func(value string) tftypes.Value { return tftypes.NewValue(tftypes.String, value) }
 
 	for endpoint, secretParts := range map[string][]string{
-		"http://admin:s3cr3t@host:bad": {"s3cr3t"},
-		"ftp://admin:s3cr3t@host":      {"s3cr3t"},
-		"localhost:3001":               nil,
+		"http://admin:s3cr3t@host:bad":  {"s3cr3t"},
+		"ftp://admin:s3cr3t@host":       {"s3cr3t"},
+		"localhost:3001":                nil,
+		"http://admin:s3cr3t@host/kuma": {"s3cr3t"},
+		"https://host/uptime-kuma/":     nil,
 		// An unencoded "/", "?" or "#" ends the authority inside the
 		// password; url.Parse then reports its start as an invalid port.
 		"http://admin:s3cr/3t@host": {"s3cr"},
