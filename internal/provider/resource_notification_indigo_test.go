@@ -23,7 +23,12 @@ func TestAccNotificationIndigoResource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config:      testAccNotificationIndigoResourceConfig(name, "https://reflector.example.com", ""),
+				Config: testAccNotificationIndigoResourceConfig(
+					name,
+					"https://reflector.example.com",
+					"indigo-api-key",
+					"",
+				),
 				ExpectError: regexp.MustCompile(`At least one of "variable_id" and "action_group_id"`),
 			},
 			// Variable only.
@@ -31,6 +36,7 @@ func TestAccNotificationIndigoResource(t *testing.T) {
 				Config: testAccNotificationIndigoResourceConfig(
 					name,
 					"https://reflector.example.com",
+					"indigo-api-key",
 					"variable_id = 1234567",
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
@@ -64,6 +70,7 @@ func TestAccNotificationIndigoResource(t *testing.T) {
 				Config: testAccNotificationIndigoResourceConfig(
 					nameUpdated,
 					"https://indigo.local:8176",
+					"indigo-api-key",
 					"action_group_id  = 7654321\n  ignore_tls_error = true",
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
@@ -91,14 +98,20 @@ func TestAccNotificationIndigoResource(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
-			// Both targets, certificate check explicitly enabled.
+			// Both targets, certificate check explicitly enabled, API key rotated.
 			{
 				Config: testAccNotificationIndigoResourceConfig(
 					nameUpdated,
 					"https://indigo.local:8176",
+					"indigo-api-key-updated",
 					"variable_id      = 1234567\n  action_group_id  = 7654321\n  ignore_tls_error = false",
 				),
 				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(
+						indigoResourceAddr,
+						tfjsonpath.New("api_key"),
+						knownvalue.StringExact("indigo-api-key-updated"),
+					),
 					statecheck.ExpectKnownValue(
 						indigoResourceAddr,
 						tfjsonpath.New("variable_id"),
@@ -125,15 +138,15 @@ func TestAccNotificationIndigoResource(t *testing.T) {
 	})
 }
 
-// testAccNotificationIndigoResourceConfig returns a configuration with the given extra attribute
-// lines, which set the targets and ignore_tls_error.
-func testAccNotificationIndigoResourceConfig(name string, url string, extra string) string {
+// testAccNotificationIndigoResourceConfig returns a configuration with the given API key and extra
+// attribute lines, which set the targets and ignore_tls_error.
+func testAccNotificationIndigoResourceConfig(name string, url string, apiKey string, extra string) string {
 	return providerConfig() + fmt.Sprintf(`
 resource "uptimekuma_notification_indigo" "test" {
   name    = %[1]q
   url     = %[2]q
-  api_key = "indigo-api-key"
-  %[3]s
+  api_key = %[3]q
+  %[4]s
 }
-`, name, url, extra)
+`, name, url, apiKey, extra)
 }
