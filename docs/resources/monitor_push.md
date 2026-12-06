@@ -3,12 +3,12 @@
 page_title: "uptimekuma_monitor_push Resource - uptimekuma"
 subcategory: ""
 description: |-
-  Push monitor resource. Uptime Kuma 3.0 changed how pushes are handled: a push with status=down skips the retries (max_retries) and marks the monitor down at once, and as of 3.0.0-beta.3 a push that does not change the status is not saved if one was already recorded in the same interval window; the server still answers it with ok.
+  Push monitor resource. Uptime Kuma 3.0 changed how pushes are handled: a push with status=down (still down after upside_down is applied) skips the retries (max_retries) and marks the monitor down at once, and as of 3.0.0-beta.3 a push that does not change the status is not saved if one was already recorded in the same interval window; the server still answers it with ok.
 ---
 
 # uptimekuma_monitor_push (Resource)
 
-Push monitor resource. Uptime Kuma 3.0 changed how pushes are handled: a push with `status=down` skips the retries (`max_retries`) and marks the monitor down at once, and as of 3.0.0-beta.3 a push that does not change the status is not saved if one was already recorded in the same interval window; the server still answers it with `ok`.
+Push monitor resource. Uptime Kuma 3.0 changed how pushes are handled: a push with `status=down` (still down after `upside_down` is applied) skips the retries (`max_retries`) and marks the monitor down at once, and as of 3.0.0-beta.3 a push that does not change the status is not saved if one was already recorded in the same interval window; the server still answers it with `ok`.
 
 ## Example Usage
 

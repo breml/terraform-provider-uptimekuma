@@ -69,7 +69,7 @@ func (p *UptimeKumaProvider) Metadata(
 const endpointDescription = "Uptime Kuma endpoint. The provider follows no redirect that leaves the origin " +
 	"(scheme, host and port) of the endpoint, an upgrade from `http` to `https` included, so set it to the " +
 	"URL Uptime Kuma is finally served from. Uptime Kuma cannot be served under a sub-path, so the " +
-	"endpoint has no path other than `/`. Can be set via `UPTIMEKUMA_ENDPOINT` environment variable, " +
+	"endpoint must not have a path other than `/`; the provider rejects one that does. Can be set via `UPTIMEKUMA_ENDPOINT` environment variable, " +
 	"which applies when the attribute is unset or empty."
 
 // Schema returns the schema for the provider.

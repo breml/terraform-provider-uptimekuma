@@ -96,11 +96,11 @@ func (*MonitorSNMPResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Sensitive:           true,
 			},
 			"snmp_v3_username": schema.StringAttribute{
-				MarkdownDescription: "SNMP v3 username (for SNMP version 3). Note: before Uptime Kuma 2.5.13 " +
-					"and 3.0.0-beta.4 the server stores this value but does not return it on read, so it " +
-					"cannot be detected as drift or recovered on import there. Removing this field from " +
-					"configuration requires a `terraform apply` to synchronize state; `terraform plan` " +
-					"will always show a diff after removal until apply is run.",
+				MarkdownDescription: "SNMP v3 username (for SNMP version 3). Note: Uptime Kuma 2.x before " +
+					"2.5.13 and 3.x before 3.0.0-beta.4 do not return this value on read, so there it cannot " +
+					"be detected as drift or recovered on import. On any server, a username cleared outside " +
+					"Terraform is not detected as drift: the provider keeps the configured value whenever " +
+					"the server returns none.",
 				Optional: true,
 			},
 			"json_path": schema.StringAttribute{
@@ -269,8 +269,8 @@ func populateSNMPMonitorBaseFields(snmpMonitor *monitor.SNMP, m *MonitorSNMPReso
 
 	m.DomainExpiryNotification = types.BoolValue(snmpMonitor.DomainExpiryNotification)
 	// Uptime Kuma returns snmp_v3_username as of 2.5.13 and 3.0.0-beta.4.
-	// Older servers store it without echoing it, so keep the configured value
-	// when the server returns none.
+	// Older servers do not, so keep the configured value when the server
+	// returns none. That also hides a username cleared outside Terraform.
 	if snmpMonitor.SNMPV3Username != nil && *snmpMonitor.SNMPV3Username != "" {
 		m.SNMPV3Username = types.StringValue(*snmpMonitor.SNMPV3Username)
 	}

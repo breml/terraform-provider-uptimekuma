@@ -8,6 +8,8 @@ import (
 	"time"
 
 	kuma "github.com/breml/go-uptime-kuma-client"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // passwordFallbackError returns the error the client reports when a refused
@@ -235,28 +237,38 @@ func TestConnectionError(t *testing.T) {
 		},
 		{
 			name: "rejected header",
-			err: errors.New("create pooled connection: login failed: " +
-				"headers: Host is set by the client or its transport and cannot be configured"),
+			err: fmt.Errorf("create pooled connection: login failed: %w", requestConfigErr(kuma.RequestConfigHeaders,
+				"headers: Host is set by the client or its transport and cannot be configured")),
 			wantSummary: "Invalid api_key, headers or user_agent",
 			wantDetail:  []string{endpoint, "Host is set by the client", "`Authorization: Bearer`"},
 			notDetail:   []string{"refused the login", "Common causes"},
 		},
 		{
 			name:        "rejected api key format",
-			err:         errors.New("api key: pass the key without the Bearer prefix"),
+			err:         requestConfigErr(kuma.RequestConfigAPIKey, "api key: pass the key without the Bearer prefix"),
 			wantSummary: "Invalid api_key, headers or user_agent",
 			notDetail:   []string{"trimspace"},
 		},
 		{
-			name:        "api key with whitespace",
-			err:         errors.New("api key: the key contains whitespace or control characters"),
+			name: "api key with whitespace",
+			err: requestConfigErr(kuma.RequestConfigAPIKey,
+				"api key: the key contains whitespace or control characters"),
 			wantSummary: "Invalid api_key, headers or user_agent",
 			wantDetail:  []string{"use trimspace() when reading the key from a file"},
 		},
 		{
+			name: "endpoint rejected by the client",
+			err: fmt.Errorf("failed after 1 attempt(s): %w", requestConfigErr(kuma.RequestConfigBaseURL,
+				`base url "http://127.0.0.1:1/?a@b": has an @ in its query or fragment`)),
+			wantSummary: "invalid endpoint",
+			wantDetail:  []string{"has an @ in its query or fragment", "without a path"},
+			notDetail:   []string{"api_key", "refused the login", "Common causes"},
+		},
+		{
 			name: "userinfo next to an api key",
-			err: errors.New("base url: userinfo (user:password@) sets an Authorization header of its own, " +
-				"which cannot be combined with WithAPIKey or an Authorization header from WithHeaders"),
+			err: requestConfigErr(kuma.RequestConfigUserinfo,
+				"base url: userinfo (user:password@) sets an Authorization header of its own, "+
+					"which cannot be combined with WithAPIKey or an Authorization header from WithHeaders"),
 			wantSummary: "endpoint contains a user name and password",
 			wantDetail:  []string{"Remove the user:password@ part from `endpoint`"},
 		},
@@ -331,6 +343,24 @@ const crossOriginRedirect = `create pooled connection: login failed: Get "https:
 	"redirect from https://kuma.example.com/api/entry-page to https://team.cloudflareaccess.com/login " +
 	"leaves the server's origin; connect to the server on https://team.cloudflareaccess.com"
 
+// requestConfigTestError stands in for a *kuma.RequestConfigError with the
+// given message, whose field is not exported: errors.As finds the typed error
+// it wraps, and Error returns the message.
+type requestConfigTestError struct {
+	cause   *kuma.RequestConfigError
+	message string
+}
+
+func (e requestConfigTestError) Error() string { return e.message }
+
+func (e requestConfigTestError) Unwrap() error { return e.cause }
+
+// requestConfigErr returns a request configuration error about option with
+// the given message, see requestConfigTestError.
+func requestConfigErr(option kuma.RequestConfigOption, message string) error {
+	return requestConfigTestError{cause: &kuma.RequestConfigError{Option: option}, message: message}
+}
+
 // TestConnectionError_RedactsEndpoint pins that the password of an endpoint
 // with userinfo never reaches a diagnostic.
 func TestConnectionError_RedactsEndpoint(t *testing.T) {
@@ -339,7 +369,8 @@ func TestConnectionError_RedactsEndpoint(t *testing.T) {
 	for _, err := range []error{
 		errors.New("dial tcp: connection refused"),
 		kuma.ErrInvalidCredentials,
-		errors.New("base url: userinfo (user:password@) sets an Authorization header of its own"),
+		requestConfigErr(kuma.RequestConfigUserinfo,
+			"base url: userinfo (user:password@) sets an Authorization header of its own"),
 		errors.New(crossOriginRedirect),
 	} {
 		summary, detail := connectionError("https://admin:s3cr3t@kuma.example.com", err, withRequestSecrets)
@@ -349,6 +380,65 @@ func TestConnectionError_RedactsEndpoint(t *testing.T) {
 
 		if !strings.Contains(detail, "admin:xxxxx@kuma.example.com") {
 			t.Errorf("expected the redacted endpoint for %q, got:\n%s", err, detail)
+		}
+	}
+}
+
+// TestValidateEndpoint pins which endpoints Configure rejects before
+// connecting, and that it accepts every form the client connects to.
+func TestValidateEndpoint(t *testing.T) {
+	t.Parallel()
+
+	for endpoint, wantDetail := range map[string]string{
+		"https://kuma.example.com":            "",
+		"https://kuma.example.com/":           "",
+		"https://kuma.example.com//":          "",
+		"HTTPS://kuma.example.com":            "",
+		"ws://127.0.0.1:3001":                 "",
+		"wss://kuma.example.com":              "",
+		"https://kuma.example.com?x=1":        "",
+		"https://kuma.example.com/#/settings": "",
+		"https://kuma.example.com/kuma":       "has a path",
+		"https://kuma.example.com/kuma/":      "has a path",
+		"https://kuma.example.com/%2F":        "has a path",
+		"https://admin:1234/abc@host":         "percent-encode the special characters in them instead",
+		"https://ad/min@host":                 "percent-encode the special characters in them instead",
+		"ftp://kuma.example.com":              `has the scheme "ftp"`,
+		"http://kuma.example.com:bad":         "is not a valid URL",
+		"http://admin:12?ss@127.0.0.1":        "has an @ in its query or fragment",
+		"http://admin:12#ss@127.0.0.1":        "has an @ in its query or fragment",
+		"http://kuma.example.com/?a%40b":      "has an @ in its query or fragment",
+	} {
+		var diags diag.Diagnostics
+
+		validateEndpoint(types.StringValue(endpoint), &diags)
+
+		if wantDetail == "" {
+			if diags.HasError() {
+				t.Errorf("expected %q to be accepted, got %v", endpoint, diags)
+			}
+
+			continue
+		}
+
+		if len(diags) != 1 || diags[0].Summary() != "invalid endpoint" ||
+			!strings.Contains(diags[0].Detail(), wantDetail) {
+			t.Errorf("expected %q to be rejected with %q, got %v", endpoint, wantDetail, diags)
+		}
+
+		// The hint belongs to a path that may hold a password only.
+		if strings.HasSuffix(endpoint, "/kuma") && strings.Contains(diags[0].Detail(), "percent-encode") {
+			t.Errorf("expected no percent-encode hint for %q, got %q", endpoint, diags[0].Detail())
+		}
+	}
+
+	for _, endpoint := range []types.String{types.StringUnknown(), types.StringNull(), types.StringValue("")} {
+		var diags diag.Diagnostics
+
+		validateEndpoint(endpoint, &diags)
+
+		if diags.HasError() {
+			t.Errorf("expected %v to be left to Configure, got %v", endpoint, diags)
 		}
 	}
 }

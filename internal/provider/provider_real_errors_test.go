@@ -254,6 +254,14 @@ func TestEndpointPasswordNeverShown(t *testing.T) {
 		"http://admin:s3cr/3t@host": {"s3cr"},
 		"http://admin:s3cr?3t@host": {"s3cr"},
 		"http://admin:s3cr#3t@host": {"s3cr"},
+		// A password whose first characters are digits makes a valid port,
+		// so the endpoint parses, without userinfo, and the rest becomes the
+		// query or fragment.
+		"http://admin:12?ss@127.0.0.1": {"12?ss", "?ss"},
+		"http://admin:12#ss@127.0.0.1": {"12#ss", "#ss"},
+		// A password whose first characters are digits, with an unencoded
+		// "/", makes a valid port, and the rest becomes the path.
+		"https://admin:1234/abc@host": {"1234/abc", "abc"},
 		// url.Parse quotes an invalid escape on its own.
 		"http://admin:s3cr%zz@host": {"s3cr", "%zz"},
 	} {

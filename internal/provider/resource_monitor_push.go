@@ -81,7 +81,8 @@ func (*MonitorPushResource) Metadata(
 func (*MonitorPushResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Push monitor resource. Uptime Kuma 3.0 changed how pushes are handled: a push " +
-			"with `status=down` skips the retries (`max_retries`) and marks the monitor down at once, and as of " +
+			"with `status=down` (still down after `upside_down` is applied) skips the retries (`max_retries`) and " +
+			"marks the monitor down at once, and as of " +
 			"3.0.0-beta.3 a push that does not change the status is not saved if one was already recorded in " +
 			"the same interval window; the server still answers it with `ok`.",
 		Attributes: withMonitorBaseAttributes(map[string]schema.Attribute{

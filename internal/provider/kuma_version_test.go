@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
@@ -24,8 +25,9 @@ func kumaMajorVersion(version string) (int, bool) {
 
 // testAccSkipBelowKumaMajor skips an acceptance test on an Uptime Kuma server
 // older than the given major version, such as a 3.x-only feature on the
-// default 2.x image. A server whose version cannot be read fails the test
-// rather than skipping it, so a broken gate cannot hide the test for good.
+// default 2.x image. A server whose version cannot be read, also after
+// awaitServerVersion waited for it, fails the test rather than skipping it, so
+// a broken gate cannot hide the test for good.
 func testAccSkipBelowKumaMajor(t *testing.T, major int) {
 	t.Helper()
 
@@ -33,7 +35,7 @@ func testAccSkipBelowKumaMajor(t *testing.T, major int) {
 		t.Skipf("acceptance test, set %s to run it", resource.EnvTfAcc)
 	}
 
-	version := outOfBandClient.ServerVersion()
+	version := awaitServerVersion()
 
 	got, ok := kumaMajorVersion(version)
 	if !ok {
@@ -42,6 +44,26 @@ func testAccSkipBelowKumaMajor(t *testing.T, major int) {
 
 	if got < major {
 		t.Skipf("needs Uptime Kuma %d.x or later, the server runs %s", major, version)
+	}
+}
+
+// serverVersionWait bounds how long awaitServerVersion waits for the version.
+const serverVersionWait = 5 * time.Second
+
+// awaitServerVersion returns the version of the server under test. The server
+// sends it in an info event after the login, which kuma.New does not wait for,
+// so a test that runs right after TestMain connected may find it still empty.
+// It returns "" if the version has not arrived within serverVersionWait.
+func awaitServerVersion() string {
+	deadline := time.Now().Add(serverVersionWait)
+
+	for {
+		version := outOfBandClient.ServerVersion()
+		if version != "" || time.Now().After(deadline) {
+			return version
+		}
+
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -73,13 +95,9 @@ func TestKumaMajorVersion(t *testing.T) {
 }
 
 // TestAccKumaVersionGate pins that testAccSkipBelowKumaMajor can read the
-// version of the server under test: it skips on 2.x and lets a 3.x server
-// through.
+// version of every server the suite runs against: no supported server is
+// older than 2.x, so the gate must neither skip nor fail here. A gate that
+// cannot read the version fails the test.
 func TestAccKumaVersionGate(t *testing.T) {
 	testAccSkipBelowKumaMajor(t, 2)
-	testAccSkipBelowKumaMajor(t, 3)
-
-	if got, _ := kumaMajorVersion(outOfBandClient.ServerVersion()); got < 3 {
-		t.Errorf("expected the gate to skip on Uptime Kuma %d.x", got)
-	}
 }

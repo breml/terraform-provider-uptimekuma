@@ -120,9 +120,9 @@ func apiKeyErrorAdvice(err error) (summary string, nextStep string) {
 // requestConfigErrorAdvice returns the summary and the detail of the
 // diagnostic for a connection the client refused to make the way it was
 // configured, or that something other than Uptime Kuma answered: an endpoint
-// with userinfo next to an API key, an `api_key`, `headers` or `user_agent` the
-// client rejects, a redirect that leaves the origin of `endpoint`, and an auth
-// scheme detection answered by neither Uptime Kuma 2.x nor 3.x. None of them is
+// with userinfo next to an API key, an endpoint the client rejects itself, an
+// `api_key`, `headers` or `user_agent` the client rejects, a redirect that
+// leaves the origin of `endpoint`, and an auth scheme detection answered by neither Uptime Kuma 2.x nor 3.x. None of them is
 // a refused login nor a transport failure. It returns empty strings for any
 // other error. endpoint is already redacted.
 func requestConfigErrorAdvice(endpoint string, err error, secrets requestSecrets) (summary string, detail string) {
@@ -135,6 +135,17 @@ func requestConfigErrorAdvice(endpoint string, err error, secrets requestSecrets
 				"Underlying error: %v\n\n"+
 				"Remove the user:password@ part from `endpoint` (or `UPTIMEKUMA_ENDPOINT`).",
 			endpoint, err,
+		)
+
+	// The endpoint is not shown: one the client rejects may hide a password
+	// that url.Parse, and so client.RedactURL, does not find, see
+	// validateEndpoint. The client's error hides it.
+	case client.IsEndpointConfigError(err):
+		return "invalid endpoint", fmt.Sprintf(
+			"The client rejected the endpoint (or the environment variable UPTIMEKUMA_ENDPOINT) before "+
+				"connecting.\n\nUnderlying error: %v\n\nSet it to the URL of the Uptime Kuma instance, without "+
+				"a path, such as https://uptime-kuma.example.com.",
+			err,
 		)
 
 	case client.IsRequestConfigError(err):
@@ -348,11 +359,15 @@ func endpointParseReason(err error, endpoint string) string {
 }
 
 // validateEndpoint rejects an endpoint that does not parse as a URL, whose
-// scheme is not one the client connects with (http, https, ws, wss), or that
-// has a path, since Uptime Kuma cannot be served under a sub-path. The client
-// rejects all three as well, but with an error that quotes the raw URL,
-// password included, so it is checked here, before connecting, with a
-// diagnostic that does not repeat the value. An empty or unknown endpoint is
+// scheme is not one the client connects with (http, https, ws, wss), that has
+// a path, since Uptime Kuma cannot be served under a sub-path, or that has an
+// @ in its query or fragment. The client rejects all of them as well; checking
+// here reports them on the `endpoint` attribute before connecting, with a
+// diagnostic that does not repeat the value. That matters most for the last:
+// an unencoded "?" or "#" in a password whose first characters are digits,
+// such as "http://admin:12?ss@host", ends the authority at what url.Parse
+// takes for a port, so the endpoint parses without userinfo and nothing would
+// redact the password when it is quoted. An empty or unknown endpoint is
 // reported elsewhere in Configure.
 func validateEndpoint(endpoint types.String, diags *diag.Diagnostics) {
 	raw := endpoint.ValueString()
@@ -373,29 +388,49 @@ func validateEndpoint(endpoint types.String, diags *diag.Diagnostics) {
 		return
 	}
 
+	if detail := endpointShapeProblem(raw, parsed); detail != "" {
+		diags.AddAttributeError(path.Root("endpoint"), "invalid endpoint", detail)
+	}
+}
+
+// endpointShapeProblem returns the detail of the diagnostic for an endpoint
+// that parses but that the client rejects, see validateEndpoint, and "" for
+// one it accepts. The checks follow the client's, in its order.
+func endpointShapeProblem(raw string, parsed *url.URL) string {
+	const prefix = "The endpoint (or the environment variable UPTIMEKUMA_ENDPOINT) "
+
 	switch strings.ToLower(parsed.Scheme) {
 	case "http", "https", "ws", "wss":
 	default:
-		diags.AddAttributeError(
-			path.Root("endpoint"),
-			"invalid endpoint",
-			fmt.Sprintf("The endpoint (or the environment variable UPTIMEKUMA_ENDPOINT) has the scheme %q, but "+
-				"Uptime Kuma is reached on http or https (ws and wss are accepted too). Set it to a URL such as "+
-				"https://uptime-kuma.example.com.", parsed.Scheme),
-		)
-
-		return
+		return fmt.Sprintf(prefix+"has the scheme %q, but Uptime Kuma is reached on http or https (ws and "+
+			"wss are accepted too). Set it to a URL such as https://uptime-kuma.example.com.", parsed.Scheme)
 	}
 
-	if strings.Trim(parsed.EscapedPath(), "/") == "" {
-		return
+	// The escaped path, so that an encoded slash is not taken for a trailing one.
+	if escapedPath := parsed.EscapedPath(); strings.Trim(escapedPath, "/") != "" {
+		detail := prefix + "has a path, but Uptime Kuma cannot be served under a sub-path. Remove the path " +
+			"and set it to a URL such as https://uptime-kuma.example.com."
+
+		// An unencoded "/" in a user name or password ends the host, and the
+		// rest, up to the @, becomes the path.
+		if lower := strings.ToLower(escapedPath); strings.Contains(lower, "@") || strings.Contains(lower, "%40") {
+			detail += " If the path is part of a user name or password, percent-encode the special " +
+				"characters in them instead, such as / as %2F."
+		}
+
+		return detail
 	}
 
-	diags.AddAttributeError(
-		path.Root("endpoint"),
-		"invalid endpoint",
-		"The endpoint (or the environment variable UPTIMEKUMA_ENDPOINT) has a path, but Uptime Kuma cannot "+
-			"be served under a sub-path. Remove the path and set it to a URL such as "+
-			"https://uptime-kuma.example.com.",
-	)
+	// The client drops the query and the fragment, but not one with an @ in
+	// it, which is most likely a password cut short by a "?" or "#".
+	if start := strings.IndexAny(raw, "?#"); start >= 0 {
+		ignored := strings.ToLower(raw[start:])
+		if strings.Contains(ignored, "@") || strings.Contains(ignored, "%40") {
+			return prefix + "has an @ in its query or fragment. Remove the query and fragment, or, if " +
+				"they are part of a user name or password, percent-encode the special characters in " +
+				"them, such as ? as %3F and # as %23."
+		}
+	}
+
+	return ""
 }

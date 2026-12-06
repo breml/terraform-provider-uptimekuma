@@ -213,9 +213,10 @@ func TestIsPermanentLoginError_APIKeyAndRequestConfig(t *testing.T) {
 		fmt.Errorf("connect: %w", kuma.ErrAPIKeyUnsupported),
 		fmt.Errorf("connect: %w", kuma.ErrAPIKeyRejected),
 		fmt.Errorf("connect: %w", kuma.ErrAPIKeySetupRequired),
-		errors.New("headers: Host is set by the client or its transport and cannot be configured"),
-		errors.New("api key: pass the key without the Bearer prefix"),
-		errors.New("base url: userinfo (user:password@) sets an Authorization header of its own"),
+		&kuma.RequestConfigError{Option: kuma.RequestConfigHeaders},
+		&kuma.RequestConfigError{Option: kuma.RequestConfigAPIKey},
+		&kuma.RequestConfigError{Option: kuma.RequestConfigUserinfo},
+		&kuma.RequestConfigError{Option: kuma.RequestConfigBaseURL},
 		errors.New(`Get "http://kuma/api/entry-page": redirect from http://kuma/api/entry-page to ` +
 			"https://kuma/api/entry-page upgrades to https; use https://kuma as the base URL"),
 		errors.New(`Get "http://a/x": redirect from http://a/x to http://b/x leaves the server's origin; ` +
@@ -239,15 +240,21 @@ func TestIsPermanentLoginError_APIKeyAndRequestConfig(t *testing.T) {
 func TestIsRequestConfigError(t *testing.T) {
 	t.Parallel()
 
+	headers := &kuma.RequestConfigError{Option: kuma.RequestConfigHeaders}
+	baseURL := &kuma.RequestConfigError{Option: kuma.RequestConfigBaseURL}
+	userinfo := &kuma.RequestConfigError{Option: kuma.RequestConfigUserinfo}
+
 	tests := []struct {
-		err  error
-		want bool
+		err                              error
+		want, wantEndpoint, wantUserinfo bool
 	}{
 		{err: nil},
-		{err: errors.New("headers: X: not a valid header value"), want: true},
-		{err: fmt.Errorf("login failed: %w", errors.New("headers: X: not a valid header value")), want: true},
-		{err: errors.New("api key: the key contains whitespace or control characters"), want: true},
-		{err: errors.New("headers: WithUserAgent: not a valid header value"), want: true},
+		{err: headers, want: true},
+		{err: fmt.Errorf("login failed: %w", headers), want: true},
+		{err: fmt.Errorf("failed after 1 attempt(s): %w", baseURL), want: true, wantEndpoint: true},
+		{err: fmt.Errorf("failed after 1 attempt(s): %w", userinfo), want: true, wantUserinfo: true},
+		// The plain text alone is not matched any more.
+		{err: errors.New("headers: X: not a valid header value")},
 		// The server's answers share the "api key: " prefix, but are not a
 		// rejected configuration.
 		{err: fmt.Errorf("login failed: %w", kuma.ErrAPIKeyUnsupported)},
@@ -259,6 +266,14 @@ func TestIsRequestConfigError(t *testing.T) {
 	for _, tc := range tests {
 		if got := IsRequestConfigError(tc.err); got != tc.want {
 			t.Errorf("IsRequestConfigError(%v): expected %t, got %t", tc.err, tc.want, got)
+		}
+
+		if got := IsEndpointConfigError(tc.err); got != tc.wantEndpoint {
+			t.Errorf("IsEndpointConfigError(%v): expected %t, got %t", tc.err, tc.wantEndpoint, got)
+		}
+
+		if got := IsUserinfoError(tc.err); got != tc.wantUserinfo {
+			t.Errorf("IsUserinfoError(%v): expected %t, got %t", tc.err, tc.wantUserinfo, got)
 		}
 	}
 }
