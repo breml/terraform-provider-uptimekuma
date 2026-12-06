@@ -71,17 +71,20 @@ func (*NotificationSMSManagerResource) Schema(
 				},
 			},
 			"numbers": schema.StringAttribute{
-				MarkdownDescription: "Recipient phone number",
-				Required:            true,
+				MarkdownDescription: "Recipient phone number. Up to Uptime Kuma 3.0.0-beta.3, and on 2.x up to at " +
+					"least 2.5.13, the server does not URL-encode the number or the message, so a `&`, `#` or `+` " +
+					"in either cuts them off or is misread.",
+				Required: true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 				},
 			},
 			"message_type": schema.StringAttribute{
-				MarkdownDescription: "Message gateway type",
-				Optional:            true,
-				Computed:            true,
-				Default:             stringdefault.StaticString("sms"),
+				MarkdownDescription: "Message gateway type. Takes effect as of Uptime Kuma 3.0; 2.x servers up to " +
+					"at least 2.5.13 store it, but always send `undefined` as the gateway.",
+				Optional: true,
+				Computed: true,
+				Default:  stringdefault.StaticString("sms"),
 			},
 		}),
 	}

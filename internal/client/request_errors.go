@@ -11,49 +11,26 @@ import (
 	kuma "github.com/breml/go-uptime-kuma-client"
 )
 
-// requestConfigErrorPrefixes are the prefixes of the plain errors kuma.New
-// rejects the API key, the headers, the User-Agent and the base URL's userinfo
-// with, see kuma.WithHeaders and kuma.WithAPIKey. The client has no sentinel
-// for them, so the prefixes of its messages are all there is to match.
-//
-// The client's "credentials: " errors, which reject an API key next to a
-// username and password, a session token, a TOTP secret or autosetup, are not
-// matched: the provider's own validation (validateAPIKey) rejects every such
-// combination before the client is called, and the provider never asks for
-// autosetup, so they are unreachable from here.
-//
-//nolint:gochecknoglobals // Read-only table of the client's message prefixes.
-var requestConfigErrorPrefixes = []string{"headers: ", "api key: ", userinfoErrorPrefix}
-
-// userinfoErrorPrefix is the prefix of the error kuma.New rejects a base URL
-// with userinfo with, next to an API key or an Authorization header.
-const userinfoErrorPrefix = "base url: userinfo"
-
-// IsRequestConfigError reports whether err is kuma.New rejecting the
-// configured API key, headers or User-Agent, or the userinfo of the base URL
-// next to them. Such an error is the configuration's and no further attempt
-// overcomes it. The match is on the client's message text, so it is a best
-// effort: an error it misses is merely retried and reported as a connection
-// failure.
+// IsRequestConfigError reports whether err is kuma.New rejecting its
+// configuration before sending any request (a *kuma.RequestConfigError): the
+// API key, headers or User-Agent, the base URL (see IsEndpointConfigError), or
+// the userinfo of the base URL next to an API key or an Authorization header
+// (see IsUserinfoError). Such an error is the configuration's and no further
+// attempt overcomes it. What the server makes of an API key
+// (kuma.ErrAPIKeyUnsupported, ErrAPIKeyRejected, ErrAPIKeySetupRequired) is
+// not one.
 func IsRequestConfigError(err error) bool {
-	// The API key sentinels are the server's answer rather than a rejected
-	// configuration, and two of them share the "api key: " prefix.
-	if err == nil ||
-		errors.Is(err, kuma.ErrAPIKeyUnsupported) ||
-		errors.Is(err, kuma.ErrAPIKeyRejected) ||
-		errors.Is(err, kuma.ErrAPIKeySetupRequired) {
-		return false
-	}
+	return errors.Is(err, kuma.ErrInvalidRequestConfig)
+}
 
-	msg := err.Error()
-
-	for _, prefix := range requestConfigErrorPrefixes {
-		if strings.HasPrefix(msg, prefix) || strings.Contains(msg, ": "+prefix) {
-			return true
-		}
-	}
-
-	return false
+// IsEndpointConfigError reports whether err is kuma.New rejecting the base URL
+// itself: one that does not parse, has no host, has a path, has an @ in its
+// query or fragment, or whose scheme is not http, https, ws or wss. The
+// provider's validateEndpoint rejects most of them before connecting; this
+// catches the rest. It is a request configuration error, see
+// IsRequestConfigError, whose fix lies in the endpoint.
+func IsEndpointConfigError(err error) bool {
+	return requestConfigOption(err) == kuma.RequestConfigBaseURL
 }
 
 // IsUserinfoError reports whether err is kuma.New rejecting a base URL with
@@ -61,13 +38,18 @@ func IsRequestConfigError(err error) bool {
 // is a request configuration error, see IsRequestConfigError, whose fix lies
 // in the endpoint rather than in the headers.
 func IsUserinfoError(err error) bool {
-	if err == nil {
-		return false
+	return requestConfigOption(err) == kuma.RequestConfigUserinfo
+}
+
+// requestConfigOption returns the option a *kuma.RequestConfigError in err's
+// chain is about, and "" if there is none.
+func requestConfigOption(err error) kuma.RequestConfigOption {
+	configErr, ok := errors.AsType[*kuma.RequestConfigError](err)
+	if !ok {
+		return ""
 	}
 
-	msg := err.Error()
-
-	return strings.HasPrefix(msg, userinfoErrorPrefix) || strings.Contains(msg, ": "+userinfoErrorPrefix)
+	return configErr.Option
 }
 
 // IsRefusedRedirect reports whether err is the client refusing a redirect that

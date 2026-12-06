@@ -378,12 +378,11 @@ func TestAccMonitorSNMPResourceWithConditions(t *testing.T) {
 				},
 			},
 			{
+				// Uptime Kuma returns snmp_v3_username as of 2.5.13 and
+				// 3.0.0-beta.4, so the import recovers it.
 				ResourceName:      "uptimekuma_monitor_snmp.test",
 				ImportState:       true,
 				ImportStateVerify: true,
-				// snmp_v3_username is write-only up to and including Uptime Kuma
-				// 2.5.0 (stored, but not echoed on read).
-				ImportStateVerifyIgnore: []string{"snmp_v3_username"},
 			},
 		},
 	})

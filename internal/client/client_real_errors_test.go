@@ -42,8 +42,8 @@ func redirectingServer(t *testing.T, target func(serverURL string) string) strin
 }
 
 // TestRequestConfigErrors_RealClient pins the classification of the errors
-// the real kuma.New rejects a request configuration with, which the client
-// reports without a sentinel. Each must be recognised by IsRequestConfigError
+// the real kuma.New rejects a request configuration with, a
+// *kuma.RequestConfigError. Each must be recognised by IsRequestConfigError
 // and end the retries after the first attempt. None of them reaches a server.
 func TestRequestConfigErrors_RealClient(t *testing.T) {
 	t.Parallel()
@@ -52,6 +52,7 @@ func TestRequestConfigErrors_RealClient(t *testing.T) {
 		name         string
 		config       Config
 		wantUserinfo bool
+		wantEndpoint bool
 	}{
 		{name: "reserved header", config: Config{Headers: map[string]string{"Host": "example.com"}}},
 		{name: "authorization bearer header", config: Config{Headers: map[string]string{"Authorization": "Bearer abc"}}},
@@ -64,6 +65,15 @@ func TestRequestConfigErrors_RealClient(t *testing.T) {
 			wantUserinfo: true,
 		},
 		{name: "invalid user agent", config: Config{UserAgent: "bad\nagent"}},
+		// The base URL itself, which the provider's validateEndpoint does not
+		// all catch before connecting.
+		{name: "endpoint with a path", config: Config{Endpoint: "http://127.0.0.1:1/kuma"}, wantEndpoint: true},
+		{name: "endpoint without a host", config: Config{Endpoint: "http:127.0.0.1/x"}, wantEndpoint: true},
+		{
+			name:         "endpoint with an @ in its query",
+			config:       Config{Endpoint: "http://127.0.0.1:1/?a@b"},
+			wantEndpoint: true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -91,6 +101,10 @@ func TestRequestConfigErrors_RealClient(t *testing.T) {
 
 			if got := IsUserinfoError(err); got != tc.wantUserinfo {
 				t.Errorf("expected IsUserinfoError %t for %q", tc.wantUserinfo, err)
+			}
+
+			if got := IsEndpointConfigError(err); got != tc.wantEndpoint {
+				t.Errorf("expected IsEndpointConfigError %t for %q", tc.wantEndpoint, err)
 			}
 
 			if attempts != 1 {
@@ -243,13 +257,14 @@ func TestAuthSchemeProbeError_RealClient(t *testing.T) {
 }
 
 // TestRequestErrorMatchers pins the matchers on the client's message texts,
-// copied from go-uptime-kuma-client v0.7.6.
+// copied from go-uptime-kuma-client v0.7.6, and IsUserinfoError on its typed
+// error.
 func TestRequestErrorMatchers(t *testing.T) {
 	t.Parallel()
 
+	userinfoErr := &kuma.RequestConfigError{Option: kuma.RequestConfigUserinfo}
+
 	const (
-		userinfo = "base url: userinfo (user:password@) sets an Authorization header of its own, which cannot " +
-			"be combined with WithAPIKey or an Authorization header from WithHeaders"
 		httpsUpgrade = `Get "http://kuma/api/auth/ok": redirect from http://kuma/api/auth/ok to ` +
 			"https://kuma/api/auth/ok upgrades to https; use https://kuma as the base URL"
 		crossOrigin = `Get "http://a/api/auth/ok": redirect from http://a/api/auth/ok to http://b/login ` +
@@ -269,8 +284,8 @@ func TestRequestErrorMatchers(t *testing.T) {
 	}{
 		{name: "nil"},
 		{name: "unrelated", err: errors.New("dial tcp: connection refused")},
-		{name: "userinfo", err: errors.New(userinfo), userinfo: true},
-		{name: "userinfo wrapped", err: fmt.Errorf("login failed: %w", errors.New(userinfo)), userinfo: true},
+		{name: "userinfo", err: userinfoErr, userinfo: true},
+		{name: "userinfo wrapped", err: fmt.Errorf("login failed: %w", userinfoErr), userinfo: true},
 		{name: "https upgrade", err: errors.New(httpsUpgrade), https: true, redirect: true},
 		{name: "cross origin", err: errors.New(crossOrigin), redirect: true},
 		{name: "probe redirect", err: errors.New(probeRedirect), probe: true},

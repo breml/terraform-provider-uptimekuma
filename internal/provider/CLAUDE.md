@@ -74,9 +74,13 @@ cannot have defaults, so `resolveUserAgent` applies `terraform-provider-uptimeku
 **Configuration Validation**:
 
 - Endpoint: Always required (checked in `Configure`, where an empty value counts as missing).
-  `validateEndpoint` rejects one that does not parse or whose scheme is not http, https, ws or wss,
-  before connecting, without repeating the value: the client's own errors for both quote the raw
-  URL, password included
+  `validateEndpoint` rejects one that does not parse, whose scheme is not http, https, ws or wss,
+  that has a path (Uptime Kuma cannot be served under a sub-path), or that has an @ in its query or
+  fragment (`endpointShapeProblem`, the same checks as the client's), before connecting, on the
+  `endpoint` attribute and without repeating the value. The last is a password cut short by an
+  unencoded `?` or `#`: with digits before it, `url.Parse` takes them for a port and finds no
+  userinfo, so `client.RedactURL` would show the password. A path with an @ adds a hint to
+  percent-encode a `/` in the user name or password
 - Unknown values: `Configure` rejects an `endpoint`, credential, `auth_scheme` or `user_agent` that is
   still unknown (`rejectUnknownConnectionAttributes`), and an unknown `headers` map or value
   (`rejectUnknownHeaders`), naming the attribute: the provider logs in during plan, and an unknown
@@ -121,9 +125,11 @@ recognise, so the user is never told to add the `username` and `password` they a
 `apiKeyErrorAdvice` (the tail of `loginErrorAdvice`) covers `kuma.ErrAPIKeyUnsupported` (2.x),
 `kuma.ErrAPIKeyRejected` (invalid key, "API and MCP" off, or `http` pinned against 2.x, which the
 server does not tell apart) and `kuma.ErrAPIKeySetupRequired`. The typed errors are matched first;
-`requestConfigErrorAdvice` runs after them, for what the client reports as plain errors, matched on
-its message text in [../client/request_errors.go](../client/request_errors.go): an endpoint with
-userinfo next to a key (`IsUserinfoError`, own summary pointing at `endpoint`), a rejected header,
+`requestConfigErrorAdvice` runs after them, for the client's `*kuma.RequestConfigError` and the
+errors it reports as plain text, matched in [../client/request_errors.go](../client/request_errors.go):
+an endpoint with userinfo next to a key (`IsUserinfoError`, own summary pointing at `endpoint`), an
+endpoint the client rejects itself (`IsEndpointConfigError`, summary `invalid endpoint`, which does
+not quote the endpoint), a rejected header,
 API key or User-Agent (`IsRequestConfigError`; whitespace in the key adds a `trimspace()` hint), a
 refused redirect (`IsHTTPSUpgradeRedirect`: set the https URL; `IsRefusedRedirect` to another host:
 with `headers` or `api_key` configured, the access proxy most likely rejected the request, so the
@@ -1394,9 +1400,11 @@ _, err := r.client.AddMonitorTag(ctx, tagID, monitorID, value)
 2. Create Docker pool and ping daemon
 3. Run the Uptime Kuma container with `AutoRemove`, publishing its port 3001 on a random
    host port. The image is `UPTIME_KUMA_IMAGE` if set (CI also runs
-   `louislam/uptime-kuma:nightly3`), otherwise `defaultKumaImage` (`louislam/uptime-kuma:2.5.9`).
+   `louislam/uptime-kuma:3.0.0-beta.4` and `louislam/uptime-kuma:nightly3`), otherwise
+   `defaultKumaImage` (`louislam/uptime-kuma:2.5.13`).
    `UPTIME_KUMA_DISABLE_LEAK_PWD_CHECK=1` keeps a 3.x server from checking the test password
-   against Have I Been Pwned
+   against Have I Been Pwned. A 3.x-only test starts with `testAccSkipBelowKumaMajor(t, 3)`,
+   which waits for `outOfBandClient.ServerVersion()` (the server sends it after the login)
 4. Register the cleanup before connecting, so the container is purged even if the
    connection below never succeeds
 5. Connect with `pool.Retry` (exponential backoff, up to dockertest's default 1 minute).
@@ -1753,7 +1761,8 @@ Provider uses [../client](../client/CLAUDE.md) package for:
 
 ### go-uptime-kuma-client
 
-External dependency providing:
+External dependency (version in `go.mod`; its README names the Uptime Kuma versions it is tested
+against) providing:
 
 - `kuma.Client` type
 - Monitor and notification types

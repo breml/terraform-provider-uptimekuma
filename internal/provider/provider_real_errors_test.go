@@ -244,14 +244,24 @@ func TestEndpointPasswordNeverShown(t *testing.T) {
 	str := func(value string) tftypes.Value { return tftypes.NewValue(tftypes.String, value) }
 
 	for endpoint, secretParts := range map[string][]string{
-		"http://admin:s3cr3t@host:bad": {"s3cr3t"},
-		"ftp://admin:s3cr3t@host":      {"s3cr3t"},
-		"localhost:3001":               nil,
+		"http://admin:s3cr3t@host:bad":  {"s3cr3t"},
+		"ftp://admin:s3cr3t@host":       {"s3cr3t"},
+		"localhost:3001":                nil,
+		"http://admin:s3cr3t@host/kuma": {"s3cr3t"},
+		"https://host/uptime-kuma/":     nil,
 		// An unencoded "/", "?" or "#" ends the authority inside the
 		// password; url.Parse then reports its start as an invalid port.
 		"http://admin:s3cr/3t@host": {"s3cr"},
 		"http://admin:s3cr?3t@host": {"s3cr"},
 		"http://admin:s3cr#3t@host": {"s3cr"},
+		// A password whose first characters are digits makes a valid port,
+		// so the endpoint parses, without userinfo, and the rest becomes the
+		// query or fragment.
+		"http://admin:12?ss@127.0.0.1": {"12?ss", "?ss"},
+		"http://admin:12#ss@127.0.0.1": {"12#ss", "#ss"},
+		// A password whose first characters are digits, with an unencoded
+		// "/", makes a valid port, and the rest becomes the path.
+		"https://admin:1234/abc@host": {"1234/abc", "abc"},
 		// url.Parse quotes an invalid escape on its own.
 		"http://admin:s3cr%zz@host": {"s3cr", "%zz"},
 	} {

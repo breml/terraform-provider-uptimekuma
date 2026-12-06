@@ -14,9 +14,10 @@ pooling support.
 
 - [client.go](client.go) - Client creation with retry logic
 - [pool.go](pool.go) - Connection pooling implementation
-- [request_errors.go](request_errors.go) - Matchers for the client's plain errors (`IsRequestConfigError`,
-  `IsUserinfoError`, `IsRefusedRedirect`, `IsHTTPSUpgradeRedirect`, `IsAuthSchemeProbeError`,
-  `IsPermanentProbeError`) and `RedactURL`
+- [request_errors.go](request_errors.go) - Matchers for the client's errors (`IsRequestConfigError`,
+  `IsEndpointConfigError` and `IsUserinfoError` on `*kuma.RequestConfigError`; `IsRefusedRedirect`,
+  `IsHTTPSUpgradeRedirect`, `IsAuthSchemeProbeError`, `IsPermanentProbeError` on its message text) and
+  `RedactURL`
 - [fallback.go](fallback.go) - `PasswordFallbackCause`, the password half of a `*kuma.SessionTokenFallbackError`
 - [client_test.go](client_test.go) - Client tests
 - [client_retry_test.go](client_retry_test.go) - Retry decisions, through the `connectFunc` fake
@@ -192,8 +193,8 @@ if err != nil {
   `ErrTwoFactorLocked`, `ErrInvalidSessionToken` including `ErrUserInactive`, `ErrAuthRequired`,
   `ErrAPIKeyUnsupported`, `ErrAPIKeyRejected`, `ErrAPIKeySetupRequired`) are returned after the first
   attempt: retrying them only burns attempts against the server's login rate limit. So are a rejected
-  header, API key or User-Agent (`IsRequestConfigError`) and a refused cross-origin redirect
-  (`IsRefusedRedirect`), which the client reports as plain errors and are matched on its message text.
+  header, API key, User-Agent or base URL (`IsRequestConfigError`, any `*kuma.RequestConfigError`) and
+  a refused cross-origin redirect (`IsRefusedRedirect`, matched on the client's message text).
   `client_real_errors_test.go` pins that against the real `kuma.New`. An auth scheme probe error
   (`IsAuthSchemeProbeError`) with a 4xx status is permanent too (`IsPermanentProbeError`, a proxy
   refusing the request), except 408, 425 and 429 (a gateway asking to try again later); those, a

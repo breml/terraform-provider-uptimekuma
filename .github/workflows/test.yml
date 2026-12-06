@@ -122,24 +122,33 @@ jobs:
   # Each shard brings up its own Uptime Kuma container. `task testacc` derives
   # the shards from the actual test list, so every test runs in exactly one.
   # Each shard runs against the pinned 2.x release (the default image in
-  # main_test.go) and against the 3.x nightly.
+  # main_test.go), the pinned 3.x beta and the 3.x nightly.
   test:
     name: Terraform Provider Acceptance Tests (${{ matrix.kuma }}, ${{ matrix.shard }}/4)
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The 3.x line has no tagged release yet; its nightly image may break
-    # for reasons of its own, so it must not block a merge until a tag exists.
-    continue-on-error: ${{ matrix.kuma == 'nightly3' }}
+    # Neither 3.x image blocks a merge, so a real 3.x regression shows only as
+    # a red job in a green run. The nightly is a moving target that may break
+    # for reasons of its own. On both 3.x images a Resync now and then fails
+    # with "dial websocket: bad status": the client cancels its pending poll
+    # before the WebSocket upgrade, and the server drops the session
+    # (breml/go-uptime-kuma-client#451). Once a client release with that fix
+    # is in, drop beta from the list below to make it blocking. A matrix entry
+    # not listed here blocks.
+    continue-on-error: ${{ contains(fromJSON('["beta", "nightly3"]'), matrix.kuma) }}
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-        kuma: [stable, nightly3]
+        kuma: [stable, beta, nightly3]
         include:
           # An empty image leaves the choice to defaultKumaImage in main_test.go.
           - kuma: stable
             image: ''
+          # The pinned 3.x beta.
+          - kuma: beta
+            image: louislam/uptime-kuma:3.0.0-beta.4
           - kuma: nightly3
             image: louislam/uptime-kuma:nightly3
     env:
