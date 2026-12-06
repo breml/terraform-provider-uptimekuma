@@ -314,6 +314,15 @@ func TestAccNotificationResourcesWriteOnly(t *testing.T) {
 				return singleSecret("long_lived_access_token", n.LongLivedAccessToken)
 			}),
 		},
+		"uptimekuma_notification_indigo": {
+			body: `
+  url         = "https://reflector.example.com"
+  variable_id = 1234567`,
+			attrs: []string{"api_key"},
+			serverSecrets: notificationSecrets(func(n *notification.Indigo) map[string]string {
+				return singleSecret("api_key", n.APIKey)
+			}),
+		},
 		"uptimekuma_notification_jiraservicemanagement": {
 			body: `
   cloud_id = "jsm-cloud-id"
