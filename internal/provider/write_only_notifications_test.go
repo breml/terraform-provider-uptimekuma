@@ -349,6 +349,15 @@ func TestAccNotificationResourcesWriteOnly(t *testing.T) {
 				return singleSecret("bot_token", n.BotToken)
 			}),
 		},
+		"uptimekuma_notification_kwtsms": {
+			body: `
+  username  = "kwtsms-user"
+  to_number = "96598765432"`,
+			attrs: []string{"password"},
+			serverSecrets: notificationSecrets(func(n *notification.KwtSMS) map[string]string {
+				return singleSecret("password", n.Password)
+			}),
+		},
 		"uptimekuma_notification_line": {
 			body: `
   user_id = "U0000000000"`,
