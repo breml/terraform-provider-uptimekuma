@@ -91,11 +91,11 @@ func (*NotificationKwtSMSResource) Schema(
 				},
 			},
 			"sender_id": schema.StringAttribute{
-				MarkdownDescription: "The sender ID shown to the recipient. The Uptime Kuma form limits it " +
-					"to 11 characters. If unset, Uptime Kuma falls back to `KWT-SMS`.",
+				MarkdownDescription: "The sender ID shown to the recipient, at most 11 characters like in the " +
+					"Uptime Kuma form. If unset, Uptime Kuma falls back to `KWT-SMS`.",
 				Optional: true,
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
+					stringvalidator.LengthBetween(1, 11),
 				},
 			},
 			"test_mode": schema.BoolAttribute{
@@ -205,9 +205,9 @@ func (r *NotificationKwtSMSResource) Read(
 
 	data.ToNumber = types.StringValue(kwtSMS.ToNumber)
 
-	// kwtsmsSenderId is a *string, so omitempty drops it only when it is nil. A sender ID cleared
-	// in the Uptime Kuma UI comes back as "", which the server treats like an unset one; keeping it
-	// in state against a null configuration would be a perpetual diff.
+	// A sender ID cleared in the Uptime Kuma UI comes back as a non-nil pointer to "". The server
+	// treats that like an unset one (it falls back to KWT-SMS), so map it to null to avoid a
+	// perpetual diff against a configuration without sender_id.
 	if kwtSMS.SenderID == nil || *kwtSMS.SenderID == "" {
 		data.SenderID = types.StringNull()
 	} else {

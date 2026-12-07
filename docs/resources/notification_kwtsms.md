@@ -63,7 +63,7 @@ resource "uptimekuma_notification_kwtsms" "write_only" {
 - `password` (String, Sensitive) The kwtSMS API password. Stored in state; use `password_wo` to keep it out of state.
 - `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The kwtSMS API password, write-only: sent to Uptime Kuma on create and update but never stored in plan or state. Requires Terraform 1.11 or OpenTofu 1.11 or later. Conflicts with `password`; requires `password_wo_version`. An imported resource has no `password_wo_version` yet, so `terraform import` may store the server's value in `password` until the next apply with `password_wo` set removes it from state.
 - `password_wo_version` (String) Any value that changes whenever `password_wo` changes, for example a counter or a hash of the secret's encrypted source. A change triggers an update that sends the current `password_wo`.
-- `sender_id` (String) The sender ID shown to the recipient. The Uptime Kuma form limits it to 11 characters. If unset, Uptime Kuma falls back to `KWT-SMS`.
+- `sender_id` (String) The sender ID shown to the recipient, at most 11 characters like in the Uptime Kuma form. If unset, Uptime Kuma falls back to `KWT-SMS`.
 - `test_mode` (Boolean) Send the messages in the test mode of the kwtSMS API, which accepts them without delivering them. If unset, messages are delivered.
 
 ### Read-Only

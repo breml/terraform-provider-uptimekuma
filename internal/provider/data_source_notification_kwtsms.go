@@ -107,7 +107,7 @@ func (d *NotificationKwtSMSDataSource) readByID(
 		d.client,
 		data.ID.ValueInt64(),
 		(notification.KwtSMSDetails{}).Type(),
-		"an kwtSMS notification",
+		"a kwtSMS notification",
 		&resp.Diagnostics,
 	)
 	if !found {
