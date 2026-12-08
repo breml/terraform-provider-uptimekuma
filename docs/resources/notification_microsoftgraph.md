@@ -3,12 +3,12 @@
 page_title: "uptimekuma_notification_microsoftgraph Resource - uptimekuma"
 subcategory: ""
 description: |-
-  Microsoft Graph notification resource. Uptime Kuma sends the alert as e-mail through the Microsoft Graph sendMail endpoint, authenticated with the OAuth2 client credentials flow. The app registration needs the Mail.Send application permission with admin consent, or an Exchange Online application RBAC assignment that allows it to send as mailbox. Sending requires Uptime Kuma 3.0 or later.
+  Microsoft Graph notification resource. Uptime Kuma sends the alert as e-mail through the Microsoft Graph sendMail endpoint, authenticated with the OAuth2 client credentials flow. The app registration needs the Mail.Send application permission with admin consent, or an Exchange Online application RBAC assignment that allows it to send as mailbox. Uptime Kuma 2.x stores the notification but cannot send it; sending requires Uptime Kuma 3.0 or later.
 ---
 
 # uptimekuma_notification_microsoftgraph (Resource)
 
-Microsoft Graph notification resource. Uptime Kuma sends the alert as e-mail through the Microsoft Graph `sendMail` endpoint, authenticated with the OAuth2 client credentials flow. The app registration needs the `Mail.Send` application permission with admin consent, or an Exchange Online application RBAC assignment that allows it to send as `mailbox`. Sending requires Uptime Kuma 3.0 or later.
+Microsoft Graph notification resource. Uptime Kuma sends the alert as e-mail through the Microsoft Graph `sendMail` endpoint, authenticated with the OAuth2 client credentials flow. The app registration needs the `Mail.Send` application permission with admin consent, or an Exchange Online application RBAC assignment that allows it to send as `mailbox`. Uptime Kuma 2.x stores the notification but cannot send it; sending requires Uptime Kuma 3.0 or later.
 
 ## Example Usage
 
@@ -27,7 +27,7 @@ resource "uptimekuma_notification_microsoftgraph" "example" {
   cc             = "team-lead@contoso.com"
 }
 
-# An HTML body built from a template, sent to a blind carbon copy only.
+# An HTML body built from a template, sent to Bcc recipients only.
 resource "uptimekuma_notification_microsoftgraph" "templated" {
   name           = "Microsoft Graph with templates"
   tenant_id      = "contoso.onmicrosoft.com"
@@ -60,10 +60,10 @@ resource "uptimekuma_notification_microsoftgraph" "write_only" {
 
 ### Required
 
-- `client_id` (String) Application (client) ID of the app registration. Uptime Kuma trims surrounding whitespace.
+- `client_id` (String) Application (client) ID of the app registration
 - `mailbox` (String) Sender mailbox, the user principal name or e-mail address the message is sent as
 - `name` (String) Notification name
-- `tenant_id` (String) Microsoft Entra tenant ID, or a domain of the tenant. Uptime Kuma trims surrounding whitespace.
+- `tenant_id` (String) Microsoft Entra tenant ID, or a domain of the tenant
 
 ### Optional
 
@@ -75,9 +75,9 @@ resource "uptimekuma_notification_microsoftgraph" "write_only" {
 - `client_secret` (String, Sensitive) Client secret of the app registration. Stored in state; use `client_secret_wo` to keep it out of state.
 - `client_secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Client secret of the app registration, write-only: sent to Uptime Kuma on create and update but never stored in plan or state. Requires Terraform 1.11 or OpenTofu 1.11 or later. Conflicts with `client_secret`; requires `client_secret_wo_version`. An imported resource has no `client_secret_wo_version` yet, so `terraform import` may store the server's value in `client_secret` until the next apply with `client_secret_wo` set removes it from state.
 - `client_secret_wo_version` (String) Any value that changes whenever `client_secret_wo` changes, for example a counter or a hash of the secret's encrypted source. A change triggers an update that sends the current `client_secret_wo`.
-- `custom_body` (String) Body template. When null, Uptime Kuma uses the alert message as body.
-- `custom_subject` (String) Subject template. When null, Uptime Kuma uses the alert message as subject.
-- `html_body` (Boolean) Send the body as HTML instead of plain text. Has an effect only when `custom_body` is set. When null, the body is sent as plain text.
+- `custom_body` (String) Body template, applied to monitor up and down alerts and to test notifications. When null or blank, and for other alerts, the body is the alert message, followed by the time of the heartbeat for monitor alerts.
+- `custom_subject` (String) Subject template, applied to monitor up and down alerts and to test notifications. When null or blank, and for other alerts, the subject is the alert message.
+- `html_body` (Boolean) Send the body as HTML instead of plain text. Has an effect only when `custom_body` is applied (see there). When null or `false`, the body is sent as plain text.
 - `is_default` (Boolean)
 - `to` (String) Recipients. E-mail addresses separated by comma or semicolon. At least one of `to`, `cc` and `bcc` must be set.
 

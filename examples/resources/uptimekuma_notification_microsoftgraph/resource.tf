@@ -12,7 +12,7 @@ resource "uptimekuma_notification_microsoftgraph" "example" {
   cc             = "team-lead@contoso.com"
 }
 
-# An HTML body built from a template, sent to a blind carbon copy only.
+# An HTML body built from a template, sent to Bcc recipients only.
 resource "uptimekuma_notification_microsoftgraph" "templated" {
   name           = "Microsoft Graph with templates"
   tenant_id      = "contoso.onmicrosoft.com"

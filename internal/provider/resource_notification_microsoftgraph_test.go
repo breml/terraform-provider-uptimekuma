@@ -19,9 +19,10 @@ import (
 
 const microsoftGraphResourceAddr = "uptimekuma_notification_microsoftgraph.test"
 
-// TestAccNotificationMicrosoftGraphResource goes from a minimal configuration to one with bcc only,
-// then to one with every optional attribute, and back to the minimal one, so the optional
-// attributes must round-trip as null once they are unset again.
+// TestAccNotificationMicrosoftGraphResource checks that a configuration without recipients is
+// rejected, then goes from a minimal configuration to one with bcc only, to one with every optional
+// attribute, to one with html_body = false, and back to the minimal one, so the optional attributes
+// must round-trip as null once they are unset again.
 func TestAccNotificationMicrosoftGraphResource(t *testing.T) {
 	name := acctest.RandomWithPrefix("NotificationMicrosoftGraph")
 	nameUpdated := acctest.RandomWithPrefix("NotificationMicrosoftGraphUpdated")
@@ -169,6 +170,28 @@ func TestAccNotificationMicrosoftGraphResource(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			// An explicit html_body = false is kept in state.
+			{
+				Config: testAccNotificationMicrosoftGraphResourceConfig(
+					nameUpdated,
+					"graph-secret-updated",
+					minimal+"\n  html_body = false",
+				),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(
+						microsoftGraphResourceAddr,
+						tfjsonpath.New("html_body"),
+						knownvalue.Bool(false),
+					),
+				},
+			},
+			// Import has no prior value, so a stored false reads back as null.
+			{
+				ResourceName:            microsoftGraphResourceAddr,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"html_body"},
+			},
 			// Back to the minimal configuration.
 			{
 				Config: testAccNotificationMicrosoftGraphResourceConfig(nameUpdated, "graph-secret-updated", minimal),
@@ -192,9 +215,9 @@ func TestAccNotificationMicrosoftGraphResource(t *testing.T) {
 	})
 }
 
-// TestAccNotificationMicrosoftGraphResourceEmptyOptionals covers optional fields stored as ""
-// outside of Terraform, as the Uptime Kuma form does when a field is cleared: they must read back
-// as null, so a configuration without them plans no change.
+// TestAccNotificationMicrosoftGraphResourceEmptyOptionals covers optional fields stored as "" (and
+// html_body as false) outside of Terraform, as the Uptime Kuma form does when a field is cleared:
+// they must read back as null, so a configuration without them plans no change.
 func TestAccNotificationMicrosoftGraphResourceEmptyOptionals(t *testing.T) {
 	name := acctest.RandomWithPrefix("NotificationMicrosoftGraphEmptyOptionals")
 	kumaClient := testAccOutOfBandClient(t)
@@ -226,14 +249,15 @@ func TestAccNotificationMicrosoftGraphResourceEmptyOptionals(t *testing.T) {
 						tfjsonpath.New("custom_body"),
 						knownvalue.Null(),
 					),
+					statecheck.ExpectKnownValue(microsoftGraphResourceAddr, tfjsonpath.New("html_body"), knownvalue.Null()),
 				},
 			},
 		},
 	})
 }
 
-// testAccStoreMicrosoftGraphEmptyOptionals stores empty cc, bcc and templates through the
-// out-of-band client.
+// testAccStoreMicrosoftGraphEmptyOptionals stores empty cc, bcc and templates and html_body false
+// through the out-of-band client.
 func testAccStoreMicrosoftGraphEmptyOptionals(t *testing.T, kumaClient *kuma.Client) resource.TestCheckFunc {
 	t.Helper()
 
@@ -259,6 +283,7 @@ func testAccStoreMicrosoftGraphEmptyOptionals(t *testing.T, kumaClient *kuma.Cli
 		msGraph.BCC = new("")
 		msGraph.CustomSubject = new("")
 		msGraph.CustomBody = new("")
+		msGraph.HTMLBody = new(false)
 
 		err = kumaClient.UpdateNotification(t.Context(), msGraph)
 		if err != nil {

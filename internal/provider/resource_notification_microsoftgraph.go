@@ -80,19 +80,18 @@ func (*NotificationMicrosoftGraphResource) Schema(
 			"through the Microsoft Graph `sendMail` endpoint, authenticated with the OAuth2 client " +
 			"credentials flow. The app registration needs the `Mail.Send` application permission with " +
 			"admin consent, or an Exchange Online application RBAC assignment that allows it to send as " +
-			"`mailbox`. Sending requires Uptime Kuma 3.0 or later.",
+			"`mailbox`. Uptime Kuma 2.x stores the notification but cannot send it; sending requires " +
+			"Uptime Kuma 3.0 or later.",
 		Attributes: withNotificationBaseAttributes(map[string]schema.Attribute{
 			"tenant_id": schema.StringAttribute{
-				MarkdownDescription: "Microsoft Entra tenant ID, or a domain of the tenant. " +
-					"Uptime Kuma trims surrounding whitespace.",
-				Required:   true,
-				Validators: nonEmpty,
+				MarkdownDescription: "Microsoft Entra tenant ID, or a domain of the tenant",
+				Required:            true,
+				Validators:          nonEmpty,
 			},
 			"client_id": schema.StringAttribute{
-				MarkdownDescription: "Application (client) ID of the app registration. " +
-					"Uptime Kuma trims surrounding whitespace.",
-				Required:   true,
-				Validators: nonEmpty,
+				MarkdownDescription: "Application (client) ID of the app registration",
+				Required:            true,
+				Validators:          nonEmpty,
 			},
 			"client_secret": schema.StringAttribute{
 				MarkdownDescription: "Client secret of the app registration",
@@ -122,18 +121,21 @@ func (*NotificationMicrosoftGraphResource) Schema(
 				Validators:          nonEmpty,
 			},
 			"custom_subject": schema.StringAttribute{
-				MarkdownDescription: "Subject template. When null, Uptime Kuma uses the alert message as subject.",
-				Optional:            true,
-				Validators:          nonEmpty,
+				MarkdownDescription: "Subject template, applied to monitor up and down alerts and to test " +
+					"notifications. When null or blank, and for other alerts, the subject is the alert message.",
+				Optional:   true,
+				Validators: nonEmpty,
 			},
 			"custom_body": schema.StringAttribute{
-				MarkdownDescription: "Body template. When null, Uptime Kuma uses the alert message as body.",
-				Optional:            true,
-				Validators:          nonEmpty,
+				MarkdownDescription: "Body template, applied to monitor up and down alerts and to test " +
+					"notifications. When null or blank, and for other alerts, the body is the alert message, " +
+					"followed by the time of the heartbeat for monitor alerts.",
+				Optional:   true,
+				Validators: nonEmpty,
 			},
 			"html_body": schema.BoolAttribute{
 				MarkdownDescription: "Send the body as HTML instead of plain text. Has an effect only when " +
-					"`custom_body` is set. When null, the body is sent as plain text.",
+					"`custom_body` is applied (see there). When null or `false`, the body is sent as plain text.",
 				Optional: true,
 			},
 		}),
@@ -227,13 +229,26 @@ func microsoftGraphFromModel(
 
 // microsoftGraphOptionalString maps an optional field read back from Uptime Kuma to state. A field
 // cleared in the Uptime Kuma UI comes back as the empty string rather than absent; keeping that
-// against a null configuration would be a perpetual diff.
+// against a null configuration would be a perpetual diff. Mapping "" to null is safe only because
+// the attributes' validators reject "" in the configuration.
 func microsoftGraphOptionalString(value *string) types.String {
 	if value == nil || *value == "" {
 		return types.StringNull()
 	}
 
 	return types.StringValue(*value)
+}
+
+// microsoftGraphHTMLBody maps html_body read back from Uptime Kuma to state. The Uptime Kuma form
+// stores false once its checkbox has been toggled, which sends plain text just as an absent value
+// does; while the prior value is null, false is kept as null so that a configuration without
+// html_body plans no change.
+func microsoftGraphHTMLBody(value *bool, prior types.Bool) types.Bool {
+	if value != nil && !*value && prior.IsNull() {
+		return types.BoolNull()
+	}
+
+	return boolPtrToTypes(value)
 }
 
 // Create creates a new Microsoft Graph notification resource.
@@ -338,7 +353,7 @@ func (r *NotificationMicrosoftGraphResource) Read(
 	data.BCC = microsoftGraphOptionalString(msGraph.BCC)
 	data.CustomSubject = microsoftGraphOptionalString(msGraph.CustomSubject)
 	data.CustomBody = microsoftGraphOptionalString(msGraph.CustomBody)
-	data.HTMLBody = boolPtrToTypes(msGraph.HTMLBody)
+	data.HTMLBody = microsoftGraphHTMLBody(msGraph.HTMLBody, data.HTMLBody)
 
 	// Populate state.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
