@@ -389,6 +389,17 @@ func TestAccNotificationResourcesWriteOnly(t *testing.T) {
 				return singleSecret("bot_token", n.BotToken)
 			}),
 		},
+		"uptimekuma_notification_microsoftgraph": {
+			body: `
+  tenant_id = "contoso.onmicrosoft.com"
+  client_id = "00000000-0000-0000-0000-000000000001"
+  mailbox   = "uptime@contoso.com"
+  to        = "alerts@example.com"`,
+			attrs: []string{"client_secret"},
+			serverSecrets: notificationSecrets(func(n *notification.MicrosoftGraph) map[string]string {
+				return singleSecret("client_secret", n.ClientSecret)
+			}),
+		},
 		"uptimekuma_notification_milky": {
 			body: `
   http_addr   = "http://localhost:3000"
