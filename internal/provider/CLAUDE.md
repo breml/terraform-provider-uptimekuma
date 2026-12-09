@@ -5,8 +5,8 @@ This package implements the Terraform provider for Uptime Kuma, including all re
 ## Package Overview
 
 - **Package**: `internal/provider`
-- **Resources**: 152 resource types
-- **Data Sources**: 152 data source types (mirroring resources)
+- **Resources**: 153 resource types
+- **Data Sources**: 153 data source types (mirroring resources)
 - **Size**: One of the largest packages in the codebase
 
 ## Provider Structure
@@ -224,9 +224,9 @@ Share common HTTP configuration via `MonitorHTTPBaseModel`:
 
 - `uptimekuma_monitor_group` - Monitor groups for hierarchical organization
 
-### Notification Resources (108 types)
+### Notification Resources (109 types)
 
-108 typed notification resources plus the generic `uptimekuma_notification`. The list below is a
+109 typed notification resources plus the generic `uptimekuma_notification`. The list below is a
 selection; `provider.go` holds the complete registration. All notification types follow the same
 pattern with type-specific fields:
 
@@ -321,6 +321,7 @@ pattern with type-specific fields:
 
 - `uptimekuma_notification_smtp` - SMTP email notifications
 - `uptimekuma_notification_turbosmtp` - TurboSMTP (transactional email API)
+- `uptimekuma_notification_microsoftgraph` - Microsoft Graph (e-mail via `sendMail`, OAuth2 client credentials)
 
 #### Generic
 
@@ -405,7 +406,7 @@ window that is already gone.
 
 ### Data Sources
 
-Each resource has a corresponding data source (152 total) that allows querying existing resources:
+Each resource has a corresponding data source (153 total) that allows querying existing resources:
 
 - By ID: `data.uptimekuma_monitor_http.example.id = 123`
 - By name: `data.uptimekuma_monitor_http.example.name = "Production API"`
@@ -1809,7 +1810,7 @@ Testing framework providing:
 
 Most files are 200-400 lines. Large files:
 
-- `provider.go` (~960 lines) - 152 resource + 152 data source registrations
+- `provider.go` (~960 lines) - 153 resource + 153 data source registrations
 - `resource_monitor_http.go` (300+ lines) - Heavily documented
 - `resource_monitor_http_base.go` (300+ lines) - Many HTTP configuration options
 - `resource_status_page.go` (350+ lines) - Complex nested structures

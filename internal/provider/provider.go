@@ -704,6 +704,7 @@ func notificationResourcesAToM() []func() resource.Resource {
 		NewNotificationMatrixResource,
 		NewNotificationMattermostResource,
 		NewNotificationMaxResource,
+		NewNotificationMicrosoftGraphResource,
 		NewNotificationMilkyResource,
 	}
 }
@@ -883,6 +884,7 @@ func notificationDataSourcesAToM() []func() datasource.DataSource {
 		NewNotificationMatrixDataSource,
 		NewNotificationMattermostDataSource,
 		NewNotificationMaxDataSource,
+		NewNotificationMicrosoftGraphDataSource,
 		NewNotificationMilkyDataSource,
 	}
 }
