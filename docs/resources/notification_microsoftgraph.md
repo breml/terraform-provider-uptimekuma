@@ -61,7 +61,7 @@ resource "uptimekuma_notification_microsoftgraph" "write_only" {
 ### Required
 
 - `client_id` (String) Application (client) ID of the app registration
-- `mailbox` (String) Sender mailbox, the user principal name or e-mail address the message is sent as
+- `mailbox` (String) Sender mailbox: the user principal name (usually the primary e-mail address) or object ID of the user or shared mailbox the message is sent as
 - `name` (String) Notification name
 - `tenant_id` (String) Microsoft Entra tenant ID, or a domain of the tenant
 
@@ -70,16 +70,16 @@ resource "uptimekuma_notification_microsoftgraph" "write_only" {
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `apply_existing` (Boolean) Attach this notification to all existing monitors. This is a one-time action: it runs when the notification is created with `true`, or when the value changes from `false` to `true`. Other updates do not attach it again, so monitors you detach from the notification afterwards stay detached. Uptime Kuma does not store the value, so the provider does not refresh it from the server; the value in state is the one last applied. An imported notification starts with `false`, so the first apply of a configuration with `true` after an import attaches it to all monitors.
-- `bcc` (String) Blind carbon copy recipients. E-mail addresses separated by comma or semicolon. At least one of `to`, `cc` and `bcc` must be set.
-- `cc` (String) Carbon copy recipients. E-mail addresses separated by comma or semicolon. At least one of `to`, `cc` and `bcc` must be set.
+- `bcc` (String) Blind carbon copy recipients. E-mail addresses separated by comma or semicolon. At least one of `to`, `cc` and `bcc` must contain an address.
+- `cc` (String) Carbon copy recipients. E-mail addresses separated by comma or semicolon. At least one of `to`, `cc` and `bcc` must contain an address.
 - `client_secret` (String, Sensitive) Client secret of the app registration. Stored in state; use `client_secret_wo` to keep it out of state.
 - `client_secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Client secret of the app registration, write-only: sent to Uptime Kuma on create and update but never stored in plan or state. Requires Terraform 1.11 or OpenTofu 1.11 or later. Conflicts with `client_secret`; requires `client_secret_wo_version`. An imported resource has no `client_secret_wo_version` yet, so `terraform import` may store the server's value in `client_secret` until the next apply with `client_secret_wo` set removes it from state.
 - `client_secret_wo_version` (String) Any value that changes whenever `client_secret_wo` changes, for example a counter or a hash of the secret's encrypted source. A change triggers an update that sends the current `client_secret_wo`.
 - `custom_body` (String) Body template, applied to monitor up and down alerts and to test notifications. When null or blank, and for other alerts, the body is the alert message, followed by the time of the heartbeat for monitor alerts.
 - `custom_subject` (String) Subject template, applied to monitor up and down alerts and to test notifications. When null or blank, and for other alerts, the subject is the alert message.
-- `html_body` (Boolean) Send the body as HTML instead of plain text. Has an effect only when `custom_body` is applied (see there). When null or `false`, the body is sent as plain text.
+- `html_body` (Boolean) Send the body as HTML instead of plain text. Has an effect only when `custom_body` is applied (see there). When null or `false`, the body is sent as plain text. An import reads a stored `false` as null, so a configuration with `html_body = false` plans one update after an import.
 - `is_default` (Boolean)
-- `to` (String) Recipients. E-mail addresses separated by comma or semicolon. At least one of `to`, `cc` and `bcc` must be set.
+- `to` (String) Recipients. E-mail addresses separated by comma or semicolon. At least one of `to`, `cc` and `bcc` must contain an address.
 
 ### Read-Only
 

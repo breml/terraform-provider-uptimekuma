@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -65,7 +66,7 @@ func (*NotificationMicrosoftGraphResource) Metadata(
 
 // microsoftGraphRecipientsDescription is the shared tail of the to, cc and bcc descriptions.
 const microsoftGraphRecipientsDescription = "E-mail addresses separated by comma or semicolon. " +
-	"At least one of `to`, `cc` and `bcc` must be set."
+	"At least one of `to`, `cc` and `bcc` must contain an address."
 
 // Schema returns the schema for the resource.
 func (*NotificationMicrosoftGraphResource) Schema(
@@ -74,6 +75,10 @@ func (*NotificationMicrosoftGraphResource) Schema(
 	resp *resource.SchemaResponse,
 ) {
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
+	// Uptime Kuma trims these before use, so a blank value would only fail when an alert is sent.
+	notBlank := []validator.String{
+		stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be blank"),
+	}
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Microsoft Graph notification resource. Uptime Kuma sends the alert as e-mail " +
@@ -86,12 +91,12 @@ func (*NotificationMicrosoftGraphResource) Schema(
 			"tenant_id": schema.StringAttribute{
 				MarkdownDescription: "Microsoft Entra tenant ID, or a domain of the tenant",
 				Required:            true,
-				Validators:          nonEmpty,
+				Validators:          notBlank,
 			},
 			"client_id": schema.StringAttribute{
 				MarkdownDescription: "Application (client) ID of the app registration",
 				Required:            true,
-				Validators:          nonEmpty,
+				Validators:          notBlank,
 			},
 			"client_secret": schema.StringAttribute{
 				MarkdownDescription: "Client secret of the app registration",
@@ -100,10 +105,10 @@ func (*NotificationMicrosoftGraphResource) Schema(
 				Validators:          nonEmpty,
 			},
 			"mailbox": schema.StringAttribute{
-				MarkdownDescription: "Sender mailbox, the user principal name or e-mail address " +
-					"the message is sent as",
+				MarkdownDescription: "Sender mailbox: the user principal name (usually the primary " +
+					"e-mail address) or object ID of the user or shared mailbox the message is sent as",
 				Required:   true,
-				Validators: nonEmpty,
+				Validators: notBlank,
 			},
 			"to": schema.StringAttribute{
 				MarkdownDescription: "Recipients. " + microsoftGraphRecipientsDescription,
@@ -135,7 +140,9 @@ func (*NotificationMicrosoftGraphResource) Schema(
 			},
 			"html_body": schema.BoolAttribute{
 				MarkdownDescription: "Send the body as HTML instead of plain text. Has an effect only when " +
-					"`custom_body` is applied (see there). When null or `false`, the body is sent as plain text.",
+					"`custom_body` is applied (see there). When null or `false`, the body is sent as plain text. " +
+					"An import reads a stored `false` as null, so a configuration with `html_body = false` " +
+					"plans one update after an import.",
 				Optional: true,
 			},
 		}),
@@ -178,7 +185,7 @@ func (*NotificationMicrosoftGraphResource) ValidateConfig(
 }
 
 // validateMicrosoftGraphRecipients reports a configuration in which none of to, cc and bcc holds
-// a non-empty value.
+// an address.
 func validateMicrosoftGraphRecipients(config *NotificationMicrosoftGraphResourceModel, diags *diag.Diagnostics) {
 	recipients := []types.String{config.To, config.CC, config.BCC}
 
@@ -188,7 +195,7 @@ func validateMicrosoftGraphRecipients(config *NotificationMicrosoftGraphResource
 			return
 		}
 
-		if strings.TrimSpace(recipient.ValueString()) != "" {
+		if hasMicrosoftGraphRecipient(recipient.ValueString()) {
 			return
 		}
 	}
@@ -196,9 +203,21 @@ func validateMicrosoftGraphRecipients(config *NotificationMicrosoftGraphResource
 	diags.Append(diag.NewAttributeErrorDiagnostic(
 		path.Root("to"),
 		"Missing Attribute Configuration",
-		"At least one of \"to\", \"cc\" and \"bcc\" must be set to a non-empty value. "+
+		"At least one of \"to\", \"cc\" and \"bcc\" must contain an address. "+
 			"Without a recipient, Uptime Kuma fails to send the alert.",
 	))
+}
+
+// hasMicrosoftGraphRecipient reports whether value holds an address, parsed the way Uptime Kuma
+// does: split on comma and semicolon, with blank parts dropped.
+func hasMicrosoftGraphRecipient(value string) bool {
+	for part := range strings.FieldsFuncSeq(value, func(r rune) bool { return r == ',' || r == ';' }) {
+		if strings.TrimSpace(part) != "" {
+			return true
+		}
+	}
+
+	return false
 }
 
 // microsoftGraphFromModel builds the Microsoft Graph notification from the planned model, taking

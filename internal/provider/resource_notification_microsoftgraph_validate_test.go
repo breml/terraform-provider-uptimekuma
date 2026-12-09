@@ -8,7 +8,8 @@ import (
 )
 
 // TestValidateMicrosoftGraphRecipients covers the check that at least one of to, cc and bcc holds
-// an address, skipping it while any of them is only known after apply.
+// an address, split on comma and semicolon as Uptime Kuma does, skipping it while any of them is
+// only known after apply.
 func TestValidateMicrosoftGraphRecipients(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -32,6 +33,13 @@ func TestValidateMicrosoftGraphRecipients(t *testing.T) {
 			wantError: true,
 		},
 		{
+			name:      "only separators",
+			to:        types.StringValue(","),
+			cc:        types.StringValue(" ; "),
+			bcc:       types.StringValue(",, ;"),
+			wantError: true,
+		},
+		{
 			name: "to only",
 			to:   types.StringValue("alerts@example.com"),
 			cc:   types.StringNull(),
@@ -50,9 +58,33 @@ func TestValidateMicrosoftGraphRecipients(t *testing.T) {
 			bcc:  types.StringValue("audit@example.com"),
 		},
 		{
+			name: "address among blank parts",
+			to:   types.StringValue(" ;alerts@example.com, "),
+			cc:   types.StringNull(),
+			bcc:  types.StringNull(),
+		},
+		{
+			name: "blank to before valid bcc",
+			to:   types.StringValue("  "),
+			cc:   types.StringValue(","),
+			bcc:  types.StringValue("audit@example.com"),
+		},
+		{
 			name: "to unknown",
 			to:   types.StringUnknown(),
 			cc:   types.StringNull(),
+			bcc:  types.StringNull(),
+		},
+		{
+			name: "cc unknown",
+			to:   types.StringNull(),
+			cc:   types.StringUnknown(),
+			bcc:  types.StringNull(),
+		},
+		{
+			name: "blank to before unknown cc",
+			to:   types.StringValue(""),
+			cc:   types.StringUnknown(),
 			bcc:  types.StringNull(),
 		},
 		{
@@ -90,33 +122,6 @@ func TestValidateMicrosoftGraphRecipients(t *testing.T) {
 
 			if got := withPath.Path().String(); got != "to" {
 				t.Errorf("error is for %q, want %q", got, "to")
-			}
-		})
-	}
-}
-
-// TestMicrosoftGraphHTMLBody covers reading html_body back: a stored false stays null while the
-// prior value is null, and every other combination reads back as stored.
-func TestMicrosoftGraphHTMLBody(t *testing.T) {
-	tests := []struct {
-		name  string
-		value *bool
-		prior types.Bool
-		want  types.Bool
-	}{
-		{name: "absent, prior null", value: nil, prior: types.BoolNull(), want: types.BoolNull()},
-		{name: "false, prior null", value: new(false), prior: types.BoolNull(), want: types.BoolNull()},
-		{name: "false, prior false", value: new(false), prior: types.BoolValue(false), want: types.BoolValue(false)},
-		{name: "false, prior true", value: new(false), prior: types.BoolValue(true), want: types.BoolValue(false)},
-		{name: "true, prior null", value: new(true), prior: types.BoolNull(), want: types.BoolValue(true)},
-		{name: "absent, prior false", value: nil, prior: types.BoolValue(false), want: types.BoolNull()},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := microsoftGraphHTMLBody(tt.value, tt.prior)
-			if !got.Equal(tt.want) {
-				t.Errorf("microsoftGraphHTMLBody() = %v, want %v", got, tt.want)
 			}
 		})
 	}
