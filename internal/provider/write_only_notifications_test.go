@@ -538,6 +538,14 @@ func TestAccNotificationResourcesWriteOnly(t *testing.T) {
 				return singleSecret("api_key", n.APIKey)
 			}),
 		},
+		"uptimekuma_notification_opsimate": {
+			body: `
+  url = "https://opsimate.example.com:3001"`,
+			attrs: []string{"api_token"},
+			serverSecrets: notificationSecrets(func(n *notification.OpsiMate) map[string]string {
+				return singleSecret("api_token", n.APIToken)
+			}),
+		},
 		"uptimekuma_notification_pagerduty": {
 			attrs: []string{"integration_url", "integration_key"},
 			serverSecrets: notificationSecrets(func(n *notification.PagerDuty) map[string]string {
