@@ -63,12 +63,14 @@ func (*NotificationOpsiMateResource) Schema(
 			"Uptime Kuma 3.0.0-beta.1 or later.",
 		Attributes: withNotificationBaseAttributes(map[string]schema.Attribute{
 			"url": schema.StringAttribute{
-				MarkdownDescription: "The base URL of the OpsiMate API, the port of the OpsiMate server " +
-					"(e.g. `https://opsimate.example.com:3001`), not the one of its web UI. Uptime Kuma " +
-					"strips one trailing slash and appends `/api/v1/alerts/custom/uptimekuma`.",
+				MarkdownDescription: "The base URL of the OpsiMate API, with an `http://` or `https://` " +
+					"scheme. It points at the port of the OpsiMate server, not at the one of its web UI " +
+					"(e.g. `https://opsimate.example.com:3001`). Uptime Kuma strips one trailing slash and " +
+					"appends `/api/v1/alerts/custom/uptimekuma`.",
 				Required: true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					validateURL(),
 				},
 			},
 			"api_token": schema.StringAttribute{

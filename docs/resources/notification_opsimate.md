@@ -38,7 +38,7 @@ resource "uptimekuma_notification_opsimate" "write_only" {
 ### Required
 
 - `name` (String) Notification name
-- `url` (String) The base URL of the OpsiMate API, the port of the OpsiMate server (e.g. `https://opsimate.example.com:3001`), not the one of its web UI. Uptime Kuma strips one trailing slash and appends `/api/v1/alerts/custom/uptimekuma`.
+- `url` (String) The base URL of the OpsiMate API, with an `http://` or `https://` scheme. It points at the port of the OpsiMate server, not at the one of its web UI (e.g. `https://opsimate.example.com:3001`). Uptime Kuma strips one trailing slash and appends `/api/v1/alerts/custom/uptimekuma`.
 
 ### Optional
 
