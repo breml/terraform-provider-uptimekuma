@@ -29,7 +29,7 @@ Plugin SDK). The provider enables managing Uptime Kuma resources via Terraform i
   in parallel (`-parallel 8`). Run one shard with `task testacc SHARD=1 SHARDS=4`, which is how CI
   splits it across four concurrent jobs. Prefix `UPTIME_KUMA_IMAGE=louislam/uptime-kuma:3.0.0-beta.4`
   to run against Uptime Kuma 3.x instead of the default 2.5.13 image. CI runs the default image,
-  `3.0.0-beta.4` and `louislam/uptime-kuma:nightly3`; failures on the two 3.x images do not block a
+  `3.0.0-beta.4` and `louislam/uptime-kuma:nightly3`; only failures on `nightly3` do not block a
   merge.
 - **Generate docs**: `task generate-docs` - generates Terraform provider documentation
 - **Clean**: `task clean` - removes coverage files and build artifacts

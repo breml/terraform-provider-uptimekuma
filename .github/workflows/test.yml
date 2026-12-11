@@ -128,15 +128,10 @@ jobs:
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Neither 3.x image blocks a merge, so a real 3.x regression shows only as
-    # a red job in a green run. The nightly is a moving target that may break
-    # for reasons of its own. On both 3.x images a Resync now and then fails
-    # with "dial websocket: bad status": the client cancels its pending poll
-    # before the WebSocket upgrade, and the server drops the session
-    # (breml/go-uptime-kuma-client#451). Once a client release with that fix
-    # is in, drop beta from the list below to make it blocking. A matrix entry
-    # not listed here blocks.
-    continue-on-error: ${{ contains(fromJSON('["beta", "nightly3"]'), matrix.kuma) }}
+    # The nightly does not block a merge, so a real regression there shows
+    # only as a red job in a green run: it is a moving target that may break
+    # for reasons of its own. A matrix entry not listed here blocks.
+    continue-on-error: ${{ contains(fromJSON('["nightly3"]'), matrix.kuma) }}
     strategy:
       fail-fast: false
       matrix:
