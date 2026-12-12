@@ -5,8 +5,8 @@ This package implements the Terraform provider for Uptime Kuma, including all re
 ## Package Overview
 
 - **Package**: `internal/provider`
-- **Resources**: 154 resource types
-- **Data Sources**: 154 data source types (mirroring resources)
+- **Resources**: 155 resource types
+- **Data Sources**: 155 data source types (mirroring resources)
 - **Size**: One of the largest packages in the codebase
 
 ## Provider Structure
@@ -224,9 +224,9 @@ Share common HTTP configuration via `MonitorHTTPBaseModel`:
 
 - `uptimekuma_monitor_group` - Monitor groups for hierarchical organization
 
-### Notification Resources (110 types)
+### Notification Resources (111 types)
 
-110 typed notification resources plus the generic `uptimekuma_notification`. The list below is a
+111 typed notification resources plus the generic `uptimekuma_notification`. The list below is a
 selection; `provider.go` holds the complete registration. All notification types follow the same
 pattern with type-specific fields:
 
@@ -282,6 +282,7 @@ pattern with type-specific fields:
 - `uptimekuma_notification_flashduty` - FlashDuty
 - `uptimekuma_notification_alerta` - Alerta
 - `uptimekuma_notification_alertnow` - AlertNow
+- `uptimekuma_notification_trigv` - Trigv
 
 #### SMS Services
 
@@ -407,7 +408,7 @@ window that is already gone.
 
 ### Data Sources
 
-Each resource has a corresponding data source (154 total) that allows querying existing resources:
+Each resource has a corresponding data source (155 total) that allows querying existing resources:
 
 - By ID: `data.uptimekuma_monitor_http.example.id = 123`
 - By name: `data.uptimekuma_monitor_http.example.name = "Production API"`
@@ -1811,7 +1812,7 @@ Testing framework providing:
 
 Most files are 200-400 lines. Large files:
 
-- `provider.go` (~960 lines) - 154 resource + 154 data source registrations
+- `provider.go` (~960 lines) - 155 resource + 155 data source registrations
 - `resource_monitor_http.go` (300+ lines) - Heavily documented
 - `resource_monitor_http_base.go` (300+ lines) - Many HTTP configuration options
 - `resource_status_page.go` (350+ lines) - Complex nested structures
