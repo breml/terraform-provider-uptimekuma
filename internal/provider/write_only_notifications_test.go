@@ -846,6 +846,12 @@ func TestAccNotificationResourcesWriteOnly(t *testing.T) {
 				return singleSecret("secret", n.Secret)
 			}),
 		},
+		"uptimekuma_notification_trigv": {
+			attrs: []string{"api_key"},
+			serverSecrets: notificationSecrets(func(n *notification.Trigv) map[string]string {
+				return singleSecret("api_key", n.APIKey)
+			}),
+		},
 		"uptimekuma_notification_turbosmtp": {
 			body: `
   consumer_key = "turbosmtp-consumer-key"
