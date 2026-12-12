@@ -23,6 +23,7 @@ import (
 var (
 	_ resource.Resource                = &SettingsResource{}
 	_ resource.ResourceWithImportState = &SettingsResource{}
+	_ resource.ResourceWithModifyPlan  = &SettingsResource{}
 )
 
 // NewSettingsResource returns a new instance of the settings resource.
@@ -54,6 +55,8 @@ type SettingsResourceModel struct {
 	SteamAPIKeyWO        types.String `tfsdk:"steam_api_key_wo"`
 	SteamAPIKeyWOVersion types.String `tfsdk:"steam_api_key_wo_version"`
 	ChromeExecutable     types.String `tfsdk:"chrome_executable"`
+	PrometheusAPIEnabled types.Bool   `tfsdk:"prometheus_api_enabled"`
+	APIEnabled           types.Bool   `tfsdk:"api_enabled"`
 }
 
 // Metadata returns the metadata for the resource.
@@ -170,6 +173,31 @@ func (*SettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
+			"prometheus_api_enabled": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "Serve the Prometheus metrics on `/metrics`. Uptime Kuma 3.0 answers " +
+					"`/metrics` with 404 unless this is `true`, and it is off by default. Scraping also takes " +
+					"valid credentials, unless authentication is disabled on the server. Uptime Kuma 3.0 only: " +
+					"null while never saved and on an older server, where the provider refuses a configured value.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"api_enabled": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "Enable \"API and MCP\": the HTTP API, MCP and the login with an API key, " +
+					"which the provider's `api_key` needs. Off by default, and marked alpha upstream, so its " +
+					"behaviour may still change. Turn it on with another login first: a provider configured " +
+					"only with `api_key` cannot connect while it is off. For the same reason, do not turn it " +
+					"off from a provider that logs in only with `api_key`: the apply succeeds, and the next " +
+					"run cannot connect. Uptime Kuma 3.0 only: null on an older server or while never saved; " +
+					"on an older server the provider refuses a configured value.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
 		},
 	}
 
@@ -270,6 +298,23 @@ func (r *SettingsResource) Update(ctx context.Context, req resource.UpdateReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+// ModifyPlan refuses a configured 3.x-only setting on an older server, so the
+// error shows in the plan rather than only in the apply. A value that is still
+// unknown at plan time is checked again in applySettings.
+func (r *SettingsResource) ModifyPlan(
+	ctx context.Context,
+	req resource.ModifyPlanRequest,
+	resp *resource.ModifyPlanResponse,
+) {
+	// The client is nil while the provider is not configured yet, for example
+	// during validate; a null plan is a destroy.
+	if r.client == nil || req.Plan.Raw.IsNull() {
+		return
+	}
+
+	rejectKuma3OnlyFields(ctx, r.client, req.Config, &resp.Diagnostics)
+}
+
 // Delete is a no-op for singleton settings — it only removes from Terraform state.
 func (*SettingsResource) Delete(
 	_ context.Context,
@@ -304,7 +349,9 @@ func hasExplicitlySetFields(data *SettingsResourceModel) bool {
 		(!data.PrimaryBaseURL.IsNull() && !data.PrimaryBaseURL.IsUnknown()) ||
 		(!data.SteamAPIKey.IsNull() && !data.SteamAPIKey.IsUnknown()) ||
 		!data.SteamAPIKeyWOVersion.IsNull() ||
-		(!data.ChromeExecutable.IsNull() && !data.ChromeExecutable.IsUnknown())
+		(!data.ChromeExecutable.IsNull() && !data.ChromeExecutable.IsUnknown()) ||
+		(!data.PrometheusAPIEnabled.IsNull() && !data.PrometheusAPIEnabled.IsUnknown()) ||
+		(!data.APIEnabled.IsNull() && !data.APIEnabled.IsUnknown())
 }
 
 // applySettings reads current settings from the server, merges
@@ -319,6 +366,12 @@ func (r *SettingsResource) applySettings(
 	data *SettingsResourceModel,
 	diags *diag.Diagnostics,
 ) {
+	// The backstop for ModifyPlan, for a value that was unknown at plan time.
+	rejectKuma3OnlyFields(ctx, r.client, config, diags)
+	if diags.HasError() {
+		return
+	}
+
 	// Read current settings to preserve values the user did not specify.
 	current, err := r.client.GetSettings(ctx)
 	if err != nil {
@@ -374,6 +427,10 @@ func (r *SettingsResource) readSettings(
 	}
 
 	data.ChromeExecutable = types.StringValue(s.ChromeExecutable)
+	// Uptime Kuma 2.x does not know these settings and does not return them,
+	// unless something stored them there.
+	data.PrometheusAPIEnabled = types.BoolPointerValue(s.PrometheusAPIEnabled)
+	data.APIEnabled = types.BoolPointerValue(s.APIEnabled)
 
 	tlsDays, tlsDiags := types.ListValueFrom(ctx, types.Int64Type, s.TLSExpiryNotifyDays)
 	diags.Append(tlsDiags...)
@@ -436,6 +493,50 @@ func mergeBoolFields(data *SettingsResourceModel, merged *settings.Settings) {
 
 	if !data.TrustProxy.IsNull() && !data.TrustProxy.IsUnknown() {
 		merged.TrustProxy = data.TrustProxy.ValueBool()
+	}
+
+	// An unconfigured (null or unknown) value keeps what GetSettings returned
+	// and sends it back: if prometheusApiEnabled were left out while the server
+	// has it set to true, the server would take that for a change and stop its
+	// event loop lag sampling until the next request to /metrics.
+	if !data.PrometheusAPIEnabled.IsNull() && !data.PrometheusAPIEnabled.IsUnknown() {
+		merged.PrometheusAPIEnabled = data.PrometheusAPIEnabled.ValueBoolPointer()
+	}
+
+	if !data.APIEnabled.IsNull() && !data.APIEnabled.IsUnknown() {
+		merged.APIEnabled = data.APIEnabled.ValueBoolPointer()
+	}
+}
+
+// rejectKuma3OnlyFields adds an attribute error for every setting in the
+// configuration that only Uptime Kuma 3.x knows, if the server is older. Such
+// a server would store the unknown key without using it. It reads the
+// configuration rather than the plan: the plan also carries values over from
+// state, which the user cannot remove from the configuration.
+func rejectKuma3OnlyFields(ctx context.Context, server serverInfo, config tfsdk.Config, diags *diag.Diagnostics) {
+	if !kumaServerBeforeV3(server) {
+		return
+	}
+
+	running := "an older version"
+	if version := server.ServerVersion(); version != "" {
+		running = version
+	}
+
+	for _, name := range []string{"prometheus_api_enabled", "api_enabled"} {
+		var value types.Bool
+
+		diags.Append(config.GetAttribute(ctx, path.Root(name), &value)...)
+		if value.IsNull() || value.IsUnknown() {
+			continue
+		}
+
+		diags.AddAttributeError(
+			path.Root(name),
+			"Setting not supported by this Uptime Kuma server",
+			fmt.Sprintf("%s needs Uptime Kuma 3.0 or later, the server runs %s. Remove it from the configuration.",
+				name, running),
+		)
 	}
 }
 
