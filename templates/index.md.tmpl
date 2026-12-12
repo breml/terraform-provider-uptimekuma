@@ -157,6 +157,8 @@ provider "uptimekuma" {
 - `api_enabled` on `uptimekuma_settings` manages "API and MCP". Turn it on with another login, such
   as `username` and `password`, before switching the provider to `api_key`: a provider configured
   only with `api_key` cannot connect while the setting is off, so it cannot turn it on either.
+  Likewise, do not turn it off from a provider that logs in only with `api_key`: the apply
+  succeeds, and the next run cannot connect.
 - The server authenticates the connection as the user who created the key, without a second factor.
   The key is valid until it expires or is revoked: store it the way a password is stored.
 - A refused key and a disabled "API and MCP" setting look the same to the provider; the error names
