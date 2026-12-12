@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -232,4 +233,116 @@ resource "uptimekuma_settings" "test" {
 	})
 
 	resource.Test(t, testCase)
+}
+
+// TestAccSettingsResourceKuma3 covers the settings only Uptime Kuma 3.x knows.
+// It runs non-parallel like every settings test and ends with both turned off,
+// which is the server's default.
+func TestAccSettingsResourceKuma3(t *testing.T) {
+	testAccSkipBelowKumaMajor(t, 3)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSettingsResourceConfigKuma3(true, true),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("prometheus_api_enabled"), knownvalue.Bool(true)),
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("api_enabled"), knownvalue.Bool(true)),
+				},
+			},
+			{
+				Config: testAccSettingsResourceConfigKuma3(true, false),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("prometheus_api_enabled"), knownvalue.Bool(true)),
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("api_enabled"), knownvalue.Bool(false)),
+					statecheck.ExpectKnownValue("data.uptimekuma_settings.test",
+						tfjsonpath.New("prometheus_api_enabled"), knownvalue.Bool(true)),
+					statecheck.ExpectKnownValue("data.uptimekuma_settings.test",
+						tfjsonpath.New("api_enabled"), knownvalue.Bool(false)),
+				},
+			},
+			{
+				ResourceName:      "uptimekuma_settings.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccSettingsResourceConfigKuma3(false, false),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("prometheus_api_enabled"), knownvalue.Bool(false)),
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("api_enabled"), knownvalue.Bool(false)),
+				},
+			},
+		},
+	})
+}
+
+func testAccSettingsResourceConfigKuma3(prometheusAPIEnabled bool, apiEnabled bool) string {
+	return providerConfig() + fmt.Sprintf(`
+resource "uptimekuma_settings" "test" {
+  prometheus_api_enabled = %[1]t
+  api_enabled            = %[2]t
+}
+
+data "uptimekuma_settings" "test" {
+  depends_on = [uptimekuma_settings.test]
+}
+`, prometheusAPIEnabled, apiEnabled)
+}
+
+// TestAccSettingsResourceKuma3FieldsOnKuma2 pins that a 2.x server, which does
+// not know the 3.x-only settings, reads them back as null and rejects a
+// configured value instead of storing an unknown key.
+func TestAccSettingsResourceKuma3FieldsOnKuma2(t *testing.T) {
+	testAccSkipFromKumaMajor(t, 3)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: providerConfig() + `
+resource "uptimekuma_settings" "test" {}
+
+data "uptimekuma_settings" "test" {
+  depends_on = [uptimekuma_settings.test]
+}
+`,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("prometheus_api_enabled"), knownvalue.Null()),
+					statecheck.ExpectKnownValue("uptimekuma_settings.test",
+						tfjsonpath.New("api_enabled"), knownvalue.Null()),
+					statecheck.ExpectKnownValue("data.uptimekuma_settings.test",
+						tfjsonpath.New("prometheus_api_enabled"), knownvalue.Null()),
+					statecheck.ExpectKnownValue("data.uptimekuma_settings.test",
+						tfjsonpath.New("api_enabled"), knownvalue.Null()),
+				},
+			},
+			{
+				Config: providerConfig() + `
+resource "uptimekuma_settings" "test" {
+  prometheus_api_enabled = true
+}
+`,
+				ExpectError: regexp.MustCompile(`prometheus_api_enabled needs Uptime Kuma 3\.0 or later`),
+			},
+			{
+				Config: providerConfig() + `
+resource "uptimekuma_settings" "test" {
+  api_enabled = false
+}
+`,
+				ExpectError: regexp.MustCompile(`api_enabled needs Uptime Kuma 3\.0 or later`),
+			},
+		},
+	})
 }

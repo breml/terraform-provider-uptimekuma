@@ -31,6 +31,13 @@ resource "uptimekuma_settings" "minimal" {
   keep_data_period_days = 7
 }
 
+# Uptime Kuma 3.0 only: serve the Prometheus metrics on /metrics and enable
+# "API and MCP", which a provider configured with api_key needs.
+resource "uptimekuma_settings" "kuma3" {
+  prometheus_api_enabled = true
+  api_enabled            = true
+}
+
 # Requires Terraform or OpenTofu 1.11 or later: steam_api_key_wo is never stored in
 # plan or state. Change steam_api_key_wo_version whenever the secret changes.
 resource "uptimekuma_settings" "write_only" {
@@ -46,12 +53,14 @@ resource "uptimekuma_settings" "write_only" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
+- `api_enabled` (Boolean) Enable "API and MCP": the HTTP API, MCP and the login with an API key, which the provider's `api_key` needs. Off by default, and marked alpha upstream, so its behaviour may still change. Turn it on with another login first: a provider configured only with `api_key` cannot connect while it is off. Uptime Kuma 3.0 only: null on an older server or while never saved; an older server rejects a configured value.
 - `check_update` (Boolean) Enable automatic update checks.
 - `chrome_executable` (String) Path to Chrome/Chromium executable for Real Browser monitoring.
 - `entry_page` (String) Entry page shown after login (e.g. `dashboard` or `statusPage-<slug>`).
 - `keep_data_period_days` (Number) Number of days to keep monitoring data.
 - `nscd` (Boolean) Enable NSCD (Name Service Cache Daemon) for DNS caching.
 - `primary_base_url` (String) Primary base URL for the Uptime Kuma instance.
+- `prometheus_api_enabled` (Boolean) Serve the Prometheus metrics on `/metrics`. Uptime Kuma 3.0 answers `/metrics` with 404 unless this is `true`, and it is off by default. Scraping also takes valid credentials, unless authentication is disabled on the server. Uptime Kuma 3.0 only: null while never saved and on an older server, which rejects a configured value.
 - `search_engine_index` (Boolean) Allow search engines to index the status pages.
 - `server_timezone` (String) Server timezone (e.g. `Europe/Berlin`).
 - `steam_api_key` (String, Sensitive) Steam API key for Steam Game Server monitoring. Stored in state; use `steam_api_key_wo` to keep it out of state.

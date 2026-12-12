@@ -24,18 +24,20 @@ type SettingsDataSource struct {
 
 // SettingsDataSourceModel describes the data model for the settings data source.
 type SettingsDataSourceModel struct {
-	ID                  types.String `tfsdk:"id"`
-	ServerTimezone      types.String `tfsdk:"server_timezone"`
-	KeepDataPeriodDays  types.Int64  `tfsdk:"keep_data_period_days"`
-	CheckUpdate         types.Bool   `tfsdk:"check_update"`
-	SearchEngineIndex   types.Bool   `tfsdk:"search_engine_index"`
-	EntryPage           types.String `tfsdk:"entry_page"`
-	NSCD                types.Bool   `tfsdk:"nscd"`
-	TLSExpiryNotifyDays types.List   `tfsdk:"tls_expiry_notify_days"`
-	TrustProxy          types.Bool   `tfsdk:"trust_proxy"`
-	PrimaryBaseURL      types.String `tfsdk:"primary_base_url"`
-	SteamAPIKey         types.String `tfsdk:"steam_api_key"`
-	ChromeExecutable    types.String `tfsdk:"chrome_executable"`
+	ID                   types.String `tfsdk:"id"`
+	ServerTimezone       types.String `tfsdk:"server_timezone"`
+	KeepDataPeriodDays   types.Int64  `tfsdk:"keep_data_period_days"`
+	CheckUpdate          types.Bool   `tfsdk:"check_update"`
+	SearchEngineIndex    types.Bool   `tfsdk:"search_engine_index"`
+	EntryPage            types.String `tfsdk:"entry_page"`
+	NSCD                 types.Bool   `tfsdk:"nscd"`
+	TLSExpiryNotifyDays  types.List   `tfsdk:"tls_expiry_notify_days"`
+	TrustProxy           types.Bool   `tfsdk:"trust_proxy"`
+	PrimaryBaseURL       types.String `tfsdk:"primary_base_url"`
+	SteamAPIKey          types.String `tfsdk:"steam_api_key"`
+	ChromeExecutable     types.String `tfsdk:"chrome_executable"`
+	PrometheusAPIEnabled types.Bool   `tfsdk:"prometheus_api_enabled"`
+	APIEnabled           types.Bool   `tfsdk:"api_enabled"`
 }
 
 // Metadata returns the metadata for the data source.
@@ -102,6 +104,16 @@ func (*SettingsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Computed:            true,
 				MarkdownDescription: "Path to Chrome/Chromium executable for Real Browser monitoring.",
 			},
+			"prometheus_api_enabled": schema.BoolAttribute{
+				Computed: true,
+				MarkdownDescription: "Whether the Prometheus metrics are served on `/metrics`. Uptime Kuma 3.0 " +
+					"only, null on an older server or while the setting was never saved.",
+			},
+			"api_enabled": schema.BoolAttribute{
+				Computed: true,
+				MarkdownDescription: "Whether \"API and MCP\" is enabled: the HTTP API, MCP and the login with " +
+					"an API key. Uptime Kuma 3.0 only, null on an older server or while the setting was never saved.",
+			},
 		},
 	}
 }
@@ -136,6 +148,8 @@ func (d *SettingsDataSource) Read(ctx context.Context, _ datasource.ReadRequest,
 	data.PrimaryBaseURL = types.StringValue(s.PrimaryBaseURL)
 	data.SteamAPIKey = types.StringValue(s.SteamAPIKey)
 	data.ChromeExecutable = types.StringValue(s.ChromeExecutable)
+	data.PrometheusAPIEnabled = types.BoolPointerValue(s.PrometheusAPIEnabled)
+	data.APIEnabled = types.BoolPointerValue(s.APIEnabled)
 
 	tlsDays, tlsDiags := types.ListValueFrom(ctx, types.Int64Type, s.TLSExpiryNotifyDays)
 	resp.Diagnostics.Append(tlsDiags...)

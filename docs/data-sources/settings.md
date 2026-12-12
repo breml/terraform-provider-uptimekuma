@@ -30,6 +30,7 @@ output "keep_data_period_days" {
 
 ### Read-Only
 
+- `api_enabled` (Boolean) Whether "API and MCP" is enabled: the HTTP API, MCP and the login with an API key. Uptime Kuma 3.0 only, null on an older server or while the setting was never saved.
 - `check_update` (Boolean) Whether automatic update checks are enabled.
 - `chrome_executable` (String) Path to Chrome/Chromium executable for Real Browser monitoring.
 - `entry_page` (String) Entry page shown after login (e.g. `dashboard` or `statusPage-<slug>`).
@@ -37,6 +38,7 @@ output "keep_data_period_days" {
 - `keep_data_period_days` (Number) Number of days to keep monitoring data.
 - `nscd` (Boolean) Whether NSCD (Name Service Cache Daemon) is enabled for DNS caching.
 - `primary_base_url` (String) Primary base URL for the Uptime Kuma instance.
+- `prometheus_api_enabled` (Boolean) Whether the Prometheus metrics are served on `/metrics`. Uptime Kuma 3.0 only, null on an older server or while the setting was never saved.
 - `search_engine_index` (Boolean) Whether search engines are allowed to index the status pages.
 - `server_timezone` (String) Server timezone (e.g. `Europe/Berlin`).
 - `steam_api_key` (String, Sensitive) Steam API key for Steam Game Server monitoring.

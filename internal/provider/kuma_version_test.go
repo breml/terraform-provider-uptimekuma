@@ -2,26 +2,11 @@ package provider
 
 import (
 	"os"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
-
-// kumaMajorVersion returns the major version of an Uptime Kuma version string
-// such as "2.5.13" or "3.0.0-beta.4", and false if it has none.
-func kumaMajorVersion(version string) (int, bool) {
-	major, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimSpace(version), "v"), ".")
-
-	n, err := strconv.Atoi(major)
-	if err != nil || n < 0 {
-		return 0, false
-	}
-
-	return n, true
-}
 
 // testAccSkipBelowKumaMajor skips an acceptance test on an Uptime Kuma server
 // older than the given major version, such as a 3.x-only feature on the
@@ -100,4 +85,27 @@ func TestKumaMajorVersion(t *testing.T) {
 // cannot read the version fails the test.
 func TestAccKumaVersionGate(t *testing.T) {
 	testAccSkipBelowKumaMajor(t, 2)
+}
+
+// testAccSkipFromKumaMajor skips an acceptance test on an Uptime Kuma server
+// of the given major version or later, such as a check that a 3.x-only
+// feature is rejected by a 2.x server. Like testAccSkipBelowKumaMajor it fails
+// the test on a server whose version cannot be read.
+func testAccSkipFromKumaMajor(t *testing.T, major int) {
+	t.Helper()
+
+	if os.Getenv(resource.EnvTfAcc) == "" {
+		t.Skipf("acceptance test, set %s to run it", resource.EnvTfAcc)
+	}
+
+	version := awaitServerVersion()
+
+	got, ok := kumaMajorVersion(version)
+	if !ok {
+		t.Fatalf("cannot read the major version of Uptime Kuma %q", version)
+	}
+
+	if got >= major {
+		t.Skipf("needs Uptime Kuma older than %d.x, the server runs %s", major, version)
+	}
 }
