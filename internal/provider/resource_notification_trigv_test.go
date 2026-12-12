@@ -24,7 +24,7 @@ func TestAccNotificationTrigvResource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccNotificationTrigvResourceConfig(name, "trigv-key-0000000000"),
+				Config: testAccNotificationTrigvResourceConfig(name, "trigv-key-0000000000", false),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"uptimekuma_notification_trigv.test",
@@ -54,12 +54,17 @@ func TestAccNotificationTrigvResource(t *testing.T) {
 				},
 			},
 			{
-				Config: testAccNotificationTrigvResourceConfig(nameUpdated, "trigv-key-1111111111"),
+				Config: testAccNotificationTrigvResourceConfig(nameUpdated, "trigv-key-1111111111", true),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"uptimekuma_notification_trigv.test",
 						tfjsonpath.New("name"),
 						knownvalue.StringExact(nameUpdated),
+					),
+					statecheck.ExpectKnownValue(
+						"uptimekuma_notification_trigv.test",
+						tfjsonpath.New("is_default"),
+						knownvalue.Bool(true),
 					),
 					statecheck.ExpectKnownValue(
 						"uptimekuma_notification_trigv.test",
@@ -139,7 +144,7 @@ func TestAccNotificationTrigvResourceValidation(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config:      testAccNotificationTrigvResourceConfig(name, ""),
+				Config:      testAccNotificationTrigvResourceConfig(name, "", false),
 				ExpectError: regexp.MustCompile(`Attribute api_key string length must be at least 1`),
 			},
 			{
@@ -154,13 +159,14 @@ func TestAccNotificationTrigvResourceValidation(t *testing.T) {
 	})
 }
 
-func testAccNotificationTrigvResourceConfig(name string, apiKey string) string {
+func testAccNotificationTrigvResourceConfig(name string, apiKey string, isDefault bool) string {
 	return providerConfig() + fmt.Sprintf(`
 resource "uptimekuma_notification_trigv" "test" {
-  name    = %[1]q
-  api_key = %[2]q
+  name       = %[1]q
+  api_key    = %[2]q
+  is_default = %[3]t
 }
-`, name, apiKey)
+`, name, apiKey, isDefault)
 }
 
 func testAccNotificationTrigvResourceChannelConfig(name string, channel string) string {

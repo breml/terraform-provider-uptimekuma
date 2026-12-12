@@ -176,9 +176,9 @@ func (r *NotificationTrigvResource) Read(
 		data.APIKey = types.StringValue(trigv.APIKey)
 	}
 
-	// trigvChannel is a *string, so omitempty drops it only when it is nil, not when it points at
-	// the empty string. A channel cleared in the Uptime Kuma UI comes back as "", and keeping that
-	// in state against a null configuration would be a perpetual diff.
+	// Channel (JSON trigvChannel) is a *string, so omitempty drops it only when it is nil, not
+	// when it points at the empty string. A channel cleared in the Uptime Kuma UI comes back as
+	// "", and keeping that in state against a null configuration would be a perpetual diff.
 	if trigv.Channel == nil || *trigv.Channel == "" {
 		data.Channel = types.StringNull()
 	} else {
@@ -277,7 +277,7 @@ func (*NotificationTrigvResource) ImportState(
 
 // trigvFromModel builds a Trigv notification from the resource model.
 //
-// trigvChannel is omitempty on the wire, so a null channel maps to nil, which keeps it out of the
+// Channel (JSON trigvChannel) is omitempty, so a null channel maps to nil, which keeps it out of the
 // request entirely and lets Uptime Kuma fall back to the "general" channel.
 func trigvFromModel(data *NotificationTrigvResourceModel) notification.Trigv {
 	return notification.Trigv{
