@@ -1,12 +1,19 @@
 package client
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,23 +47,30 @@ func TestValidateCACertificate(t *testing.T) {
 
 	_, certPEM, _ := tlsServer(t)
 
-	keyOnly := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("key")}))
+	_, otherPEM := generatedCertificate(t, time.Now().Add(time.Hour))
+
+	keyOnly := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("secret-key")}))
+	garbage := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("garbage")}))
+	truncated, _, _ := strings.Cut(certPEM, "-----END")
 
 	tests := []struct {
 		name    string
 		bundle  string
-		wantErr bool
+		wantErr string
 	}{
 		{name: "empty", bundle: ""},
 		{name: "certificate", bundle: certPEM},
-		{name: "certificate after another block", bundle: keyOnly + certPEM},
-		{name: "not PEM", bundle: "not a certificate", wantErr: true},
-		{name: "private key only", bundle: keyOnly, wantErr: true},
+		{name: "two certificates", bundle: certPEM + otherPEM},
 		{
-			name:    "certificate that does not parse",
-			bundle:  string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("garbage")})),
-			wantErr: true,
+			name:   "text around the blocks",
+			bundle: "subject=CN = Example\n" + certPEM + "# second\n" + otherPEM + "\n# end\n",
 		},
+		{name: "not PEM", bundle: "not a certificate", wantErr: "no PEM certificate found"},
+		{name: "private key only", bundle: keyOnly, wantErr: `block 1 is a "PRIVATE KEY"`},
+		{name: "private key after a certificate", bundle: certPEM + keyOnly, wantErr: `block 2 is a "PRIVATE KEY"`},
+		{name: "certificate that does not parse", bundle: garbage, wantErr: "block 1: x509:"},
+		{name: "damaged certificate next to a good one", bundle: certPEM + garbage, wantErr: "block 2: x509:"},
+		{name: "last block without END line", bundle: otherPEM + truncated, wantErr: "block 2 is not complete PEM"},
 	}
 
 	for _, tc := range tests {
@@ -64,8 +78,109 @@ func TestValidateCACertificate(t *testing.T) {
 			t.Parallel()
 
 			err := ValidateCACertificate(tc.bundle)
-			if tc.wantErr != errors.Is(err, ErrInvalidCACertificate) {
-				t.Errorf("expected error %v, got %v", tc.wantErr, err)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("expected no error, got %v", err)
+				}
+
+				return
+			}
+
+			if !errors.Is(err, ErrInvalidCACertificate) || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected ErrInvalidCACertificate containing %q, got %v", tc.wantErr, err)
+			}
+
+			if strings.Contains(err.Error(), "secret-key") || strings.Contains(err.Error(), "BEGIN") {
+				t.Errorf("expected the error not to quote the bundle, got %v", err)
+			}
+		})
+	}
+}
+
+// generatedCertificate returns a self-signed certificate for 127.0.0.1 that
+// expires at notAfter, as a tls.Certificate to serve and in PEM. It differs
+// from the certificate every httptest server shares.
+func generatedCertificate(t *testing.T, notAfter time.Time) (certificate tls.Certificate, certPEM string) {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(time.Now().UnixNano()),
+		Subject:               pkix.Name{CommonName: "uptime-kuma test"},
+		NotBefore:             notAfter.Add(-24 * time.Hour),
+		NotAfter:              notAfter,
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("create certificate: %v", err)
+	}
+
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
+		string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// TestCATrust_RealClient_Rejects pins that a configured CA adds trust without
+// switching verification off: the real client still refuses a certificate the
+// CA did not issue, one for another host name and one that expired. Without
+// these, a CA path that skipped verification would pass every other test.
+func TestCATrust_RealClient_Rejects(t *testing.T) {
+	t.Parallel()
+
+	server, certPEM, _ := tlsServer(t)
+	_, otherPEM := generatedCertificate(t, time.Now().Add(time.Hour))
+
+	expiredCert, expiredPEM := generatedCertificate(t, time.Now().Add(-time.Hour))
+	expired := httptest.NewUnstartedServer(http.NotFoundHandler())
+	expired.TLS = &tls.Config{Certificates: []tls.Certificate{expiredCert}, MinVersion: tls.VersionTLS12}
+	expired.StartTLS()
+	t.Cleanup(expired.Close)
+
+	tests := []struct {
+		name     string
+		endpoint string
+		ca       string
+		want     string
+	}{
+		{name: "CA that did not issue it", endpoint: server.URL, ca: otherPEM, want: "unknown authority"},
+		{
+			// The httptest certificate is issued for 127.0.0.1, ::1 and
+			// example.com, not for localhost.
+			name:     "other host name",
+			endpoint: strings.Replace(server.URL, "127.0.0.1", "localhost", 1),
+			ca:       certPEM,
+			want:     "localhost",
+		},
+		{name: "expired", endpoint: expired.URL, ca: expiredPEM, want: "expired"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			config := Config{
+				Endpoint:       tc.endpoint,
+				CACertificate:  tc.ca,
+				ConnectTimeout: 10 * time.Second,
+				MaxRetries:     0,
+			}
+
+			_, err := newClientDirect(t.Context(), &config)
+			if err == nil {
+				t.Fatal("expected the certificate to be refused")
+			}
+
+			if !IsCertificateVerificationError(err) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("expected a certificate verification error naming %q, got %v", tc.want, err)
 			}
 		})
 	}
@@ -202,9 +317,9 @@ func wantTLSConfigError(t *testing.T, err error) {
 	}
 }
 
-// TestFingerprint_Permanent pins that a mismatching fingerprint and a rejected
-// TLS configuration end the retries after the first attempt, while a
-// certificate that does not verify is retried like any other transport error.
+// TestFingerprint_Permanent pins that a mismatching fingerprint, a rejected
+// TLS configuration and a certificate that does not verify end the retries
+// after the first attempt: the server presents the same certificate again.
 func TestFingerprint_Permanent(t *testing.T) {
 	t.Parallel()
 
@@ -224,7 +339,7 @@ func TestFingerprint_Permanent(t *testing.T) {
 			endpoint:     "http://127.0.0.1:1",
 			wantAttempts: 1,
 		},
-		{name: "unverified certificate", wantAttempts: 2},
+		{name: "unverified certificate", wantAttempts: 1},
 	}
 
 	for _, tc := range tests {
@@ -289,6 +404,27 @@ func TestPool_ConfigMatches_TLS(t *testing.T) {
 	same := base
 	if !pool.configMatches(&same) {
 		t.Error("expected configMatches to return true for identical TLS settings")
+	}
+
+	pinned := Config{Endpoint: "https://localhost:3001", CertificateFingerprint: "ab:CD:ef"}
+	pinnedPool := &Pool{config: &pinned}
+
+	for _, spelling := range []string{"abcdef", "ABCDEF", "sha256 Fingerprint=AB:CD:EF", " SHA256 Fingerprint= ab:cd:ef "} {
+		requested := pinned
+		requested.CertificateFingerprint = spelling
+
+		if !pinnedPool.configMatches(&requested) {
+			t.Errorf("expected fingerprint %q to match %q", spelling, pinned.CertificateFingerprint)
+		}
+	}
+
+	for _, other := range []string{"abcdee", "md5 Fingerprint=ab:cd:ef"} {
+		requested := pinned
+		requested.CertificateFingerprint = other
+
+		if pinnedPool.configMatches(&requested) {
+			t.Errorf("expected fingerprint %q not to match %q", other, pinned.CertificateFingerprint)
+		}
 	}
 
 	for name, mutate := range map[string]func(*Config){

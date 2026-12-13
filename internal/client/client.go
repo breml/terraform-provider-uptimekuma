@@ -169,8 +169,8 @@ type Config struct {
 	OnSessionTokenRejected func(err error)
 	// CACertificate is a PEM bundle of CA certificates the client trusts in
 	// addition to the system's, see kuma.WithTLSConfig, for a server whose
-	// certificate a private CA issued. New rejects a bundle without a
-	// parseable certificate with ErrInvalidCACertificate.
+	// certificate a private CA issued. New rejects a bundle that
+	// ValidateCACertificate refuses with ErrInvalidCACertificate.
 	CACertificate string
 	// CertificateFingerprint pins the SHA-256 fingerprint of the server's
 	// leaf certificate, see kuma.WithCertificateFingerprint, for a server
@@ -232,7 +232,7 @@ func newClientDirect(ctx context.Context, config *Config) (*kuma.Client, error) 
 
 	tlsConfig, err := caTLSConfig(config.CACertificate)
 	if err != nil {
-		return nil, fmt.Errorf("check ca certificate: %w", err)
+		return nil, fmt.Errorf("build ca trust: %w", err)
 	}
 
 	resolved.tlsConfig = tlsConfig
@@ -267,8 +267,11 @@ type retryDelayFunc func(err error, attempt int, remaining time.Duration) (time.
 // an auth scheme detection a proxy refused with a 4xx (see
 // IsPermanentProbeError) are permanent too: they say something about the
 // configuration, not about the moment. So is a server certificate that does
-// not match the pinned fingerprint, kuma.ErrCertificateFingerprintMismatch:
-// the server presents the same certificate to the next attempt.
+// not match the pinned fingerprint, kuma.ErrCertificateFingerprintMismatch,
+// and one whose chain, host name or validity period does not verify
+// (IsCertificateVerificationError): the server presents the same certificate
+// to the next attempt. A request configuration kuma.New rejects includes a
+// malformed certificate fingerprint or one next to a plain http endpoint.
 //
 // A session token the server refused, followed by a password login that
 // failed too, wraps kuma.ErrInvalidSessionToken whatever the password login
@@ -303,7 +306,8 @@ func isPermanentLoginError(err error) bool {
 		}
 	}
 
-	return IsRequestConfigError(err) || IsRefusedRedirect(err) || IsPermanentProbeError(err)
+	return IsRequestConfigError(err) || IsRefusedRedirect(err) || IsPermanentProbeError(err) ||
+		IsCertificateVerificationError(err)
 }
 
 // isTOTPReplayRetryable reports whether err is a refused one-time code that

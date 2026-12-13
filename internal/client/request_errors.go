@@ -15,7 +15,8 @@ import (
 // configuration before sending any request (a *kuma.RequestConfigError): the
 // API key, headers or User-Agent, the base URL (see IsEndpointConfigError), or
 // the userinfo of the base URL next to an API key or an Authorization header
-// (see IsUserinfoError). Such an error is the configuration's and no further
+// (see IsUserinfoError), or the certificate fingerprint and TLS configuration
+// (see IsTLSConfigError). Such an error is the configuration's and no further
 // attempt overcomes it. What the server makes of an API key
 // (kuma.ErrAPIKeyUnsupported, ErrAPIKeyRejected, ErrAPIKeySetupRequired) is
 // not one.

@@ -2,8 +2,6 @@ package provider
 
 import (
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -31,8 +29,8 @@ const (
 // caCertificateDescription documents the `ca_certificate` attribute.
 const caCertificateDescription = "PEM bundle of CA certificates to trust in addition to the system's, for an " +
 	"Uptime Kuma server whose certificate a private CA issued, e.g. `file(\"ca.pem\")`. The provider verifies " +
-	"the server's certificate chain, host name and validity period against them as usual. At least one " +
-	"certificate of the bundle must parse. Conflicts with `certificate_fingerprint`, which replaces the " +
+	"the server's certificate chain, host name and validity period against them as usual. Every PEM " +
+	"block of the bundle must be a certificate that parses. Conflicts with `certificate_fingerprint`, which replaces the " +
 	"verification of the chain. Can be set via `UPTIMEKUMA_CA_CERTIFICATE` environment variable, which " +
 	"applies when the attribute is unset or empty."
 
@@ -74,7 +72,7 @@ func applyTLSEnvironmentDefaults(data *UptimeKumaProviderModel, sources envSourc
 	}
 }
 
-// validateTLS rejects a `ca_certificate` without a parseable PEM certificate,
+// validateTLS rejects a `ca_certificate` that client.ValidateCACertificate refuses,
 // a malformed `certificate_fingerprint`, a fingerprint next to an endpoint
 // that is not https or wss, and both attributes together. The client rejects
 // all but the last itself, but only once it connects, and without naming the
@@ -90,17 +88,20 @@ func validateTLS(data *UptimeKumaProviderModel, sources envSources, diags *diag.
 	caCertificate := knownString(data.CACertificate)
 	fingerprint := knownString(data.CertificateFingerprint)
 
-	if caCertificate != "" && client.ValidateCACertificate(caCertificate) != nil {
-		diags.AddAttributeError(
-			path.Root("ca_certificate"),
-			"invalid ca_certificate",
-			fmt.Sprintf(
-				"%s holds no PEM certificate that parses. Set it to the CA certificates to trust, each "+
-					"between `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----`, for example "+
-					"with `file(\"ca.pem\")`.",
-				sources.source("ca_certificate"),
-			),
-		)
+	if caCertificate != "" {
+		err := client.ValidateCACertificate(caCertificate)
+		if err != nil {
+			diags.AddAttributeError(
+				path.Root("ca_certificate"),
+				"invalid ca_certificate",
+				fmt.Sprintf(
+					"%s is not a PEM bundle of certificates: %v. Set it to the CA certificates to trust, "+
+						"each between `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----`, for "+
+						"example with `file(\"ca.pem\")`, and nothing else: no private key.",
+					sources.source("ca_certificate"), err,
+				),
+			)
+		}
 	}
 
 	if fingerprint == "" {
@@ -226,9 +227,10 @@ func tlsErrorAdvice(endpoint string, err error) (summary string, detail string) 
 			endpoint, err,
 		)
 
-	case isCertificateVerificationError(err):
+	case client.IsCertificateVerificationError(err):
 		return "Uptime Kuma certificate is not trusted", fmt.Sprintf(
-			"The certificate Uptime Kuma at %q presented could not be verified.\n\n"+
+			"The certificate Uptime Kuma at %q presented could not be verified. The connection is not "+
+				"retried.\n\n"+
 				"Underlying error: %v\n\n"+
 				"If a private CA issued it, set `ca_certificate` (or `UPTIMEKUMA_CA_CERTIFICATE`) to the CA "+
 				"certificate in PEM. If it is self-signed, pin it with `certificate_fingerprint` (or "+
@@ -248,28 +250,4 @@ func tlsErrorAdvice(endpoint string, err error) (summary string, detail string) 
 	}
 
 	return "", ""
-}
-
-// isCertificateVerificationError reports whether err is a server certificate
-// whose chain, host name or validity period did not verify. The WebSocket
-// handshake may report it as text only, so the message Go's TLS stack gives it
-// is matched too.
-func isCertificateVerificationError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	var (
-		verification *tls.CertificateVerificationError
-		unknown      x509.UnknownAuthorityError
-		hostname     x509.HostnameError
-		invalid      x509.CertificateInvalidError
-	)
-
-	if errors.As(err, &verification) || errors.As(err, &unknown) || errors.As(err, &hostname) ||
-		errors.As(err, &invalid) {
-		return true
-	}
-
-	return strings.Contains(err.Error(), "tls: failed to verify certificate")
 }

@@ -115,12 +115,14 @@ cannot have defaults, so `resolveUserAgent` applies `terraform-provider-uptimeku
   element path. The client's reserved-name list is deliberately not duplicated; `kuma.New` rejects
   those at connect time. An unknown map or value is rejected in `Configure` (`rejectUnknownHeaders`)
 - `ca_certificate` / `certificate_fingerprint` (`validateTLS`, in `ValidateConfig` for the
-  configuration and in `Configure` with the environment applied): the bundle needs one parseable PEM
-  certificate (`client.ValidateCACertificate`), the fingerprint must parse (`validFingerprint`, which
-  mirrors the client's rules; `TestValidFingerprint_MatchesClient` pins that against `kuma.New`) and
-  needs an `https`/`wss` endpoint, and the two conflict, because the fingerprint replaces the chain
+  configuration and in `Configure` with the environment applied): every PEM block of the bundle must be
+  a certificate that parses (`client.ValidateCACertificate`, whose error names the block), the
+  fingerprint must parse (`validFingerprint`, which mirrors the client's rules;
+  `TestValidFingerprint_MatchesClient` pins that against `kuma.New`) and needs an `https`/`wss`
+  endpoint, and the two conflict, because the fingerprint replaces the chain
   verification. There is deliberately no `insecure_skip_verify`. `tlsErrorAdvice` gives a fingerprint
-  mismatch, an x509 verification failure and a rejected TLS configuration their own diagnostics,
+  mismatch, an x509 verification failure (`client.IsCertificateVerificationError`, not retried) and a
+  rejected TLS configuration their own diagnostics,
   ahead of `requestConfigErrorAdvice`. The acceptance container serves plain http, so these are
   covered by `httptest.NewTLSServer` tests only
 - `totp_secret`: `totpSecretValidator` rejects a value that is not base32 at plan time;

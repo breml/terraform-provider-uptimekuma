@@ -69,8 +69,8 @@ func connectionError(endpoint string, err error, secrets requestSecrets) (summar
 	// already, so this is only reached by a caller that skips it.
 	if errors.Is(err, client.ErrInvalidCACertificate) {
 		return "invalid ca_certificate", fmt.Sprintf(
-			"`ca_certificate` (or the environment variable `UPTIMEKUMA_CA_CERTIFICATE`) holds no PEM "+
-				"certificate that parses.\n\nUnderlying error: %v",
+			"`ca_certificate` (or the environment variable `UPTIMEKUMA_CA_CERTIFICATE`) is not a PEM "+
+				"bundle of certificates.\n\nUnderlying error: %v",
 			err,
 		)
 	}

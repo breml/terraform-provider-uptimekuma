@@ -144,7 +144,8 @@ func (p *Pool) closeLocked() error {
 
 // describeConfig renders the identity of a configuration for the config
 // mismatch message, with every secret reduced to whether it is set, the
-// headers to their names and the endpoint's password redacted.
+// headers to their names, the endpoint's password redacted, the CA bundle
+// reduced to a digest and the fingerprint normalised (it is not a secret).
 func describeConfig(config *Config) string {
 	return fmt.Sprintf(
 		"endpoint=%q username=%q totp_secret=%s session_token=%s auth_scheme=%s timeout=%s"+
@@ -163,7 +164,7 @@ func describeConfig(config *Config) string {
 		headerNames(config.Headers),
 		config.UserAgent,
 		caCertificateDigest(config.CACertificate),
-		config.CertificateFingerprint,
+		normalizeFingerprint(config.CertificateFingerprint),
 	)
 }
 
@@ -256,7 +257,7 @@ func (p *Pool) configMatches(config *Config) bool {
 		maps.Equal(p.config.Headers, config.Headers) &&
 		p.config.UserAgent == config.UserAgent &&
 		p.config.CACertificate == config.CACertificate &&
-		p.config.CertificateFingerprint == config.CertificateFingerprint &&
+		normalizeFingerprint(p.config.CertificateFingerprint) == normalizeFingerprint(config.CertificateFingerprint) &&
 		effectiveTimeout(p.config.ConnectTimeout) == effectiveTimeout(config.ConnectTimeout) &&
 		p.config.PerAttemptTimeout == config.PerAttemptTimeout &&
 		effectiveOperationTimeout(p.config.OperationTimeout) ==
