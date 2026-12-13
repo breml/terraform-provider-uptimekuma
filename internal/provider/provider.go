@@ -40,19 +40,21 @@ type UptimeKumaProvider struct {
 
 // UptimeKumaProviderModel describes the provider data model.
 type UptimeKumaProviderModel struct {
-	Endpoint          types.String `tfsdk:"endpoint"`
-	Username          types.String `tfsdk:"username"`
-	Password          types.String `tfsdk:"password"`
-	SessionToken      types.String `tfsdk:"session_token"`
-	TOTPSecret        types.String `tfsdk:"totp_secret"`
-	AuthScheme        types.String `tfsdk:"auth_scheme"`
-	APIKey            types.String `tfsdk:"api_key"`
-	Headers           types.Map    `tfsdk:"headers"`
-	UserAgent         types.String `tfsdk:"user_agent"`
-	Timeout           types.String `tfsdk:"timeout"`
-	PerAttemptTimeout types.String `tfsdk:"per_attempt_timeout"`
-	OperationTimeout  types.String `tfsdk:"operation_timeout"`
-	MaxRetries        types.Int64  `tfsdk:"max_retries"`
+	Endpoint               types.String `tfsdk:"endpoint"`
+	Username               types.String `tfsdk:"username"`
+	Password               types.String `tfsdk:"password"`
+	SessionToken           types.String `tfsdk:"session_token"`
+	TOTPSecret             types.String `tfsdk:"totp_secret"`
+	AuthScheme             types.String `tfsdk:"auth_scheme"`
+	APIKey                 types.String `tfsdk:"api_key"`
+	Headers                types.Map    `tfsdk:"headers"`
+	UserAgent              types.String `tfsdk:"user_agent"`
+	CACertificate          types.String `tfsdk:"ca_certificate"`
+	CertificateFingerprint types.String `tfsdk:"certificate_fingerprint"`
+	Timeout                types.String `tfsdk:"timeout"`
+	PerAttemptTimeout      types.String `tfsdk:"per_attempt_timeout"`
+	OperationTimeout       types.String `tfsdk:"operation_timeout"`
+	MaxRetries             types.Int64  `tfsdk:"max_retries"`
 }
 
 // Metadata returns the metadata for the provider.
@@ -126,6 +128,14 @@ func (*UptimeKumaProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				MarkdownDescription: userAgentDescription,
 				Optional:            true,
 			},
+			"ca_certificate": schema.StringAttribute{
+				MarkdownDescription: caCertificateDescription,
+				Optional:            true,
+			},
+			"certificate_fingerprint": schema.StringAttribute{
+				MarkdownDescription: certificateFingerprintDescription,
+				Optional:            true,
+			},
 			"timeout": schema.StringAttribute{
 				MarkdownDescription: "Overall connection timeout as a Go duration string (e.g. `30s`, `2m`). " +
 					"Bounds the total time spent attempting to connect to Uptime Kuma, including all retry " +
@@ -142,24 +152,8 @@ func (*UptimeKumaProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				Optional: true,
 			},
 			"operation_timeout": schema.StringAttribute{
-				MarkdownDescription: fmt.Sprintf(
-					"Timeout for a single Uptime Kuma command as a Go duration string "+
-						"(e.g. `30s`, `2m`) (default: `%s`). Bounds how long the provider waits for the "+
-						"server to acknowledge one create, read, update or delete and to confirm it, so "+
-						"an instance that accepts a command and never answers it fails the operation "+
-						"instead of blocking the apply indefinitely. It also bounds the login and setup "+
-						"performed while connecting, so during connect the effective bound is whichever "+
-						"of `timeout` and `operation_timeout` expires first. The bound is on the round "+
-						"trip and not on the whole call: a write that has to queue behind other writes "+
-						"to the same list waits its turn outside this budget. A value of `0s` means "+
-						"\"not configured\" and falls back to the default; the bound cannot be disabled, "+
-						"so set a large value instead. "+
-						"Can be set via `UPTIMEKUMA_OPERATION_TIMEOUT` environment variable.",
-					// Rendered in seconds rather than via Duration.String, which
-					// would print a minute as "1m0s" next to the other timeouts.
-					fmt.Sprintf("%ds", int64(client.DefaultOperationTimeout/time.Second)),
-				),
-				Optional: true,
+				MarkdownDescription: operationTimeoutDescription(),
+				Optional:            true,
 			},
 			"max_retries": schema.Int64Attribute{
 				MarkdownDescription: fmt.Sprintf(
@@ -172,6 +166,28 @@ func (*UptimeKumaProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 			},
 		},
 	}
+}
+
+// operationTimeoutDescription documents the `operation_timeout` attribute,
+// with the default it resolves to.
+func operationTimeoutDescription() string {
+	return fmt.Sprintf(
+		"Timeout for a single Uptime Kuma command as a Go duration string "+
+			"(e.g. `30s`, `2m`) (default: `%s`). Bounds how long the provider waits for the "+
+			"server to acknowledge one create, read, update or delete and to confirm it, so "+
+			"an instance that accepts a command and never answers it fails the operation "+
+			"instead of blocking the apply indefinitely. It also bounds the login and setup "+
+			"performed while connecting, so during connect the effective bound is whichever "+
+			"of `timeout` and `operation_timeout` expires first. The bound is on the round "+
+			"trip and not on the whole call: a write that has to queue behind other writes "+
+			"to the same list waits its turn outside this budget. A value of `0s` means "+
+			"\"not configured\" and falls back to the default; the bound cannot be disabled, "+
+			"so set a large value instead. "+
+			"Can be set via `UPTIMEKUMA_OPERATION_TIMEOUT` environment variable.",
+		// Rendered in seconds rather than via Duration.String, which
+		// would print a minute as "1m0s" next to the other timeouts.
+		fmt.Sprintf("%ds", int64(client.DefaultOperationTimeout/time.Second)),
+	)
 }
 
 // Configure configures the provider with the API client.
@@ -220,6 +236,7 @@ func (p *UptimeKumaProvider) Configure(
 	validateCredentials(&data, &resp.Diagnostics)
 	validateAPIKey(&data, sources, &resp.Diagnostics)
 	validateHeaders(data.Headers, sources["headers"], &resp.Diagnostics)
+	validateTLS(&data, sources, &resp.Diagnostics)
 	authScheme := resolveAuthScheme(&data, &resp.Diagnostics)
 
 	if resp.Diagnostics.HasError() {
@@ -409,21 +426,23 @@ type clientOptions struct {
 // configuration of the client.
 func buildClientConfig(data *UptimeKumaProviderModel, opts clientOptions) *client.Config {
 	return &client.Config{
-		Endpoint:             data.Endpoint.ValueString(),
-		Username:             data.Username.ValueString(),
-		Password:             data.Password.ValueString(),
-		SessionToken:         data.SessionToken.ValueString(),
-		TOTPSecret:           data.TOTPSecret.ValueString(),
-		AuthScheme:           opts.authScheme,
-		APIKey:               data.APIKey.ValueString(),
-		Headers:              headersFromModel(data.Headers),
-		UserAgent:            opts.userAgent,
-		EnableConnectionPool: true,
-		LogLevel:             kuma.LogLevel(os.Getenv("SOCKETIO_LOG_LEVEL")),
-		ConnectTimeout:       opts.connectTimeout,
-		PerAttemptTimeout:    opts.perAttemptTimeout,
-		OperationTimeout:     opts.operationTimeout,
-		MaxRetries:           opts.maxRetries,
+		Endpoint:               data.Endpoint.ValueString(),
+		Username:               data.Username.ValueString(),
+		Password:               data.Password.ValueString(),
+		SessionToken:           data.SessionToken.ValueString(),
+		TOTPSecret:             data.TOTPSecret.ValueString(),
+		AuthScheme:             opts.authScheme,
+		APIKey:                 data.APIKey.ValueString(),
+		Headers:                headersFromModel(data.Headers),
+		UserAgent:              opts.userAgent,
+		CACertificate:          data.CACertificate.ValueString(),
+		CertificateFingerprint: data.CertificateFingerprint.ValueString(),
+		EnableConnectionPool:   true,
+		LogLevel:               kuma.LogLevel(os.Getenv("SOCKETIO_LOG_LEVEL")),
+		ConnectTimeout:         opts.connectTimeout,
+		PerAttemptTimeout:      opts.perAttemptTimeout,
+		OperationTimeout:       opts.operationTimeout,
+		MaxRetries:             opts.maxRetries,
 	}
 }
 
@@ -556,7 +575,8 @@ func parseDurationAttribute(
 
 // applyEnvironmentDefaults applies environment variable defaults to the provider model.
 // Terraform config values take precedence over environment variables. It returns where
-// it took the credentials, the auth scheme and the headers from, see envSources.
+// it took the credentials, the auth scheme, the headers and the TLS attributes from,
+// see envSources.
 func applyEnvironmentDefaults(data *UptimeKumaProviderModel, diags *diag.Diagnostics) envSources {
 	// The endpoint falls back to the environment when empty, like the
 	// credentials, see applyCredentialEnvironmentDefaults.
@@ -566,6 +586,8 @@ func applyEnvironmentDefaults(data *UptimeKumaProviderModel, diags *diag.Diagnos
 	if applyHeadersEnvironmentDefault(data, diags) {
 		sources["headers"] = headersEnvironmentVariable
 	}
+
+	applyTLSEnvironmentDefaults(data, sources)
 
 	envTimeout := os.Getenv("UPTIMEKUMA_TIMEOUT")
 	if data.Timeout.IsNull() && envTimeout != "" {

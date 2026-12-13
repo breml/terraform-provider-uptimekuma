@@ -225,6 +225,8 @@ func rejectUnknownConnectionAttributes(data *UptimeKumaProviderModel, diags *dia
 		{name: "auth_scheme", value: data.AuthScheme},
 		{name: "api_key", value: data.APIKey},
 		{name: "user_agent", value: data.UserAgent},
+		{name: "ca_certificate", value: data.CACertificate},
+		{name: "certificate_fingerprint", value: data.CertificateFingerprint},
 	} {
 		if !attribute.value.IsUnknown() {
 			continue
@@ -255,7 +257,8 @@ func rejectUnknownConnectionAttributes(data *UptimeKumaProviderModel, diags *dia
 // UPTIMEKUMA_HEADERS are judged in Configure. It also rejects a configuration
 // that writes `api_key` next to another credential, an `Authorization` header
 // or `auth_scheme = "socket"`, see validateAPIKey, and a malformed header in
-// `headers`, see validateHeaders.
+// `headers`, see validateHeaders, and a malformed or conflicting
+// `ca_certificate` or `certificate_fingerprint`, see validateTLS.
 //
 // The credential shape is deliberately not judged here but only in Configure.
 // Every shape error is a credential that is missing, and the environment may
@@ -282,6 +285,7 @@ func (*UptimeKumaProvider) ValidateConfig(
 	// the environment applied.
 	validateAPIKey(&data, nil, &resp.Diagnostics)
 	validateHeaders(data.Headers, "", &resp.Diagnostics)
+	validateTLS(&data, nil, &resp.Diagnostics)
 
 	// A configured value has been checked by the schema validator, so only one
 	// taken from the environment still needs checking.

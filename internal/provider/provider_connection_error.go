@@ -65,6 +65,16 @@ func connectionError(endpoint string, err error, secrets requestSecrets) (summar
 		)
 	}
 
+	// Rejected before connecting too. validateTLS reports it in Configure
+	// already, so this is only reached by a caller that skips it.
+	if errors.Is(err, client.ErrInvalidCACertificate) {
+		return "invalid ca_certificate", fmt.Sprintf(
+			"`ca_certificate` (or the environment variable `UPTIMEKUMA_CA_CERTIFICATE`) holds no PEM "+
+				"certificate that parses.\n\nUnderlying error: %v",
+			err,
+		)
+	}
+
 	// The typed errors come first: they are the server's answer, and the
 	// message text requestConfigErrorAdvice matches on may occur in them too.
 	summary, nextStep := loginErrorAdvice(err)
@@ -77,6 +87,13 @@ func connectionError(endpoint string, err error, secrets requestSecrets) (summar
 			err,
 			nextStep,
 		)
+	}
+
+	// Ahead of requestConfigErrorAdvice, which takes every request
+	// configuration error for one of the headers.
+	summary, detail = tlsErrorAdvice(endpoint, err)
+	if summary != "" {
+		return summary, detail
 	}
 
 	summary, detail = requestConfigErrorAdvice(endpoint, err, secrets)

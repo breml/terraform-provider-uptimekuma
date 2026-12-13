@@ -9,6 +9,8 @@
 #   export UPTIMEKUMA_API_KEY="..."                   # Optional: Uptime Kuma 3.0 API key, instead of
 #                                                     # USERNAME, PASSWORD, TOTP_SECRET and SESSION_TOKEN
 #   export UPTIMEKUMA_HEADERS='{"CF-Access-Client-Id":"...","CF-Access-Client-Secret":"..."}'  # Optional: JSON object
+#   export UPTIMEKUMA_CA_CERTIFICATE="$(cat ca.pem)"  # Optional: private CA to trust, in PEM
+#   export UPTIMEKUMA_CERTIFICATE_FINGERPRINT="AB:CD:..."  # Optional: pin a self-signed certificate
 #   export UPTIMEKUMA_TIMEOUT="30s"                   # Optional: connection timeout
 #
 # The provider block can be empty when all configuration is provided via environment variables.

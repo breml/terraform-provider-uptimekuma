@@ -37,6 +37,8 @@ func clearCredentialEnvironment(t *testing.T) {
 		"UPTIMEKUMA_AUTH_SCHEME",
 		"UPTIMEKUMA_API_KEY",
 		headersEnvironmentVariable,
+		caCertificateEnvironmentVariable,
+		certificateFingerprintEnvironmentVariable,
 	} {
 		t.Setenv(name, "")
 	}
@@ -46,19 +48,21 @@ func clearCredentialEnvironment(t *testing.T) {
 // is what an empty provider block decodes into.
 func nullProviderModel() UptimeKumaProviderModel {
 	return UptimeKumaProviderModel{
-		Endpoint:          types.StringNull(),
-		Username:          types.StringNull(),
-		Password:          types.StringNull(),
-		SessionToken:      types.StringNull(),
-		TOTPSecret:        types.StringNull(),
-		AuthScheme:        types.StringNull(),
-		APIKey:            types.StringNull(),
-		Headers:           types.MapNull(types.StringType),
-		UserAgent:         types.StringNull(),
-		Timeout:           types.StringNull(),
-		PerAttemptTimeout: types.StringNull(),
-		OperationTimeout:  types.StringNull(),
-		MaxRetries:        types.Int64Null(),
+		Endpoint:               types.StringNull(),
+		Username:               types.StringNull(),
+		Password:               types.StringNull(),
+		SessionToken:           types.StringNull(),
+		TOTPSecret:             types.StringNull(),
+		AuthScheme:             types.StringNull(),
+		APIKey:                 types.StringNull(),
+		Headers:                types.MapNull(types.StringType),
+		UserAgent:              types.StringNull(),
+		CACertificate:          types.StringNull(),
+		CertificateFingerprint: types.StringNull(),
+		Timeout:                types.StringNull(),
+		PerAttemptTimeout:      types.StringNull(),
+		OperationTimeout:       types.StringNull(),
+		MaxRetries:             types.Int64Null(),
 	}
 }
 

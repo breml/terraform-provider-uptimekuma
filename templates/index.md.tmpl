@@ -207,6 +207,47 @@ provider "uptimekuma" {
 `user_agent` sets the User-Agent of every request. It defaults to
 `terraform-provider-uptimekuma/<provider version>`.
 
+### Private CAs and self-signed certificates
+
+An Uptime Kuma server whose certificate is not issued by a CA the system trusts can be reached over
+`https` in one of two ways.
+
+For a certificate issued by a private CA, set `ca_certificate` to the CA certificate in PEM. The
+provider trusts it in addition to the system's CAs and verifies the server's certificate chain, host
+name and validity period as usual, so a certificate the CA renews keeps working:
+
+```hcl
+provider "uptimekuma" {
+  endpoint       = "https://uptime-kuma.internal"
+  ca_certificate = file("${path.module}/internal-ca.pem")
+}
+```
+
+For a self-signed certificate, pin it with `certificate_fingerprint`, the SHA-256 fingerprint of the
+server's own certificate. The provider then accepts exactly that certificate and no other, without
+verifying its chain, host name or validity period. Read the fingerprint off the certificate on the
+server:
+
+```shell
+openssl x509 -noout -fingerprint -sha256 -in server.pem
+```
+
+```hcl
+provider "uptimekuma" {
+  endpoint                = "https://192.168.1.10:3001"
+  certificate_fingerprint = "AB:CD:...:EF"
+}
+```
+
+- A renewed certificate has a new fingerprint, even when it keeps the same key, so the pin has to be
+  updated with every renewal. A mismatch is reported with the fingerprint the server presented and
+  is not retried. For a certificate that is renewed automatically, trust its CA instead.
+- `certificate_fingerprint` requires an `https` (or `wss`) `endpoint`, and conflicts with
+  `ca_certificate`, which would have no effect next to it.
+- Neither turns verification off, and the provider offers no option that does.
+- Client certificates (mTLS) are not supported.
+- Both can be set via `UPTIMEKUMA_CA_CERTIFICATE` and `UPTIMEKUMA_CERTIFICATE_FINGERPRINT`.
+
 ### Keeping credentials out of the configuration
 
 Provider attributes cannot be write-only, but Terraform never stores the provider configuration in

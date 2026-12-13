@@ -148,7 +148,8 @@ func (p *Pool) closeLocked() error {
 func describeConfig(config *Config) string {
 	return fmt.Sprintf(
 		"endpoint=%q username=%q totp_secret=%s session_token=%s auth_scheme=%s timeout=%s"+
-			" per_attempt_timeout=%s operation_timeout=%s max_retries=%d api_key=%s headers=%s user_agent=%q",
+			" per_attempt_timeout=%s operation_timeout=%s max_retries=%d api_key=%s headers=%s user_agent=%q"+
+			" ca_certificate=%s certificate_fingerprint=%q",
 		RedactURL(config.Endpoint),
 		config.Username,
 		secretState(config.TOTPSecret),
@@ -161,6 +162,8 @@ func describeConfig(config *Config) string {
 		secretState(config.APIKey),
 		headerNames(config.Headers),
 		config.UserAgent,
+		caCertificateDigest(config.CACertificate),
+		config.CertificateFingerprint,
 	)
 }
 
@@ -222,7 +225,8 @@ func differingSecrets(existing *Config, requested *Config) string {
 
 // configMatches checks if the provided config matches the pool's config.
 // Only connection-critical fields (endpoint, credentials including the API
-// key, auth scheme, headers, User-Agent, timeout, per_attempt_timeout,
+// key, auth scheme, headers, User-Agent, CA certificate, certificate
+// fingerprint, timeout, per_attempt_timeout,
 // operation_timeout, max_retries) are compared.
 // LogLevel, EnableConnectionPool and OnSessionTokenRejected are intentionally
 // excluded as they don't affect the connection identity - the first connection's
@@ -235,6 +239,8 @@ func differingSecrets(existing *Config, requested *Config) string {
 // are the headers, which may carry the credentials of an access proxy. The
 // User-Agent is compared because a connection is opened with it: a provider
 // block naming another one would otherwise be served one it did not ask for.
+// The CA certificate and the fingerprint are compared because they decide which
+// server certificate the connection was willing to accept.
 func (p *Pool) configMatches(config *Config) bool {
 	if p.config == nil {
 		return false
@@ -249,6 +255,8 @@ func (p *Pool) configMatches(config *Config) bool {
 		p.config.APIKey == config.APIKey &&
 		maps.Equal(p.config.Headers, config.Headers) &&
 		p.config.UserAgent == config.UserAgent &&
+		p.config.CACertificate == config.CACertificate &&
+		p.config.CertificateFingerprint == config.CertificateFingerprint &&
 		effectiveTimeout(p.config.ConnectTimeout) == effectiveTimeout(config.ConnectTimeout) &&
 		p.config.PerAttemptTimeout == config.PerAttemptTimeout &&
 		effectiveOperationTimeout(p.config.OperationTimeout) ==

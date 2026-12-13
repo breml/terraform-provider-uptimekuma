@@ -18,6 +18,8 @@ pooling support.
   `IsEndpointConfigError` and `IsUserinfoError` on `*kuma.RequestConfigError`; `IsRefusedRedirect`,
   `IsHTTPSUpgradeRedirect`, `IsAuthSchemeProbeError`, `IsPermanentProbeError` on its message text) and
   `RedactURL`
+- [tls.go](tls.go) - `ValidateCACertificate` (`ErrInvalidCACertificate`), the `tls.Config` built from
+  `CACertificate` (system pool plus the bundle) and the CA digest of the pool mismatch message
 - [fallback.go](fallback.go) - `PasswordFallbackCause`, the password half of a `*kuma.SessionTokenFallbackError`
 - [client_test.go](client_test.go) - Client tests
 - [client_retry_test.go](client_retry_test.go) - Retry decisions, through the `connectFunc` fake
@@ -99,6 +101,8 @@ type Config struct {
     Headers              map[string]string // Optional: request headers, for kuma.WithHeaders
     UserAgent            string         // Optional: User-Agent, for kuma.WithUserAgent
     OnSessionTokenRejected func(error)  // Optional: told when the token was refused and the password took over
+    CACertificate        string         // Optional: PEM CAs trusted on top of the system's, for kuma.WithTLSConfig
+    CertificateFingerprint string       // Optional: pinned SHA-256 of the leaf, for kuma.WithCertificateFingerprint
 }
 ```
 
@@ -126,6 +130,11 @@ type Config struct {
   `Authorization: Bearer` value. `httpHeader` adds them in sorted order with `Add`. The client
   refuses any redirect that leaves the origin, http to https included
 - `APIKey`, `Headers` and `UserAgent` are passed only when set (`requestHeaderOptions`)
+- `CACertificate` and `CertificateFingerprint` are passed only when set (`tlsOptions`): either makes the
+  client clone `http.DefaultTransport`, and `kuma.New` fails if that is not an `*http.Transport`, so
+  never replace it. `New` rejects a bundle without a parseable certificate before the pool
+  (`ErrInvalidCACertificate`); `newClientDirect` builds the `tls.Config` once for all attempts. Both
+  are part of the pool identity; the mismatch message shows the bundle as a `sha256:` digest
 - Each credential option is only passed to `kuma.New` when its field is set (`connectOptions`):
   `kuma.WithTOTPSecret("")` is not inert, it fails `kuma.New`
 - `TOTPSecret`, `SessionToken`, `AuthScheme`, `APIKey`, `Headers` and `UserAgent` are part of the
@@ -191,7 +200,8 @@ if err != nil {
 - Respects context cancellation during backoff
 - Permanent login failures (`kuma.ErrInvalidCredentials`, `ErrTwoFactorRequired`, `ErrInvalidTOTPCode`,
   `ErrTwoFactorLocked`, `ErrInvalidSessionToken` including `ErrUserInactive`, `ErrAuthRequired`,
-  `ErrAPIKeyUnsupported`, `ErrAPIKeyRejected`, `ErrAPIKeySetupRequired`) are returned after the first
+  `ErrAPIKeyUnsupported`, `ErrAPIKeyRejected`, `ErrAPIKeySetupRequired`) and a server certificate that
+  does not match the pinned fingerprint (`kuma.ErrCertificateFingerprintMismatch`) are returned after the first
   attempt: retrying them only burns attempts against the server's login rate limit. So are a rejected
   header, API key, User-Agent or base URL (`IsRequestConfigError`, any `*kuma.RequestConfigError`) and
   a refused cross-origin redirect (`IsRefusedRedirect`, matched on the client's message text).

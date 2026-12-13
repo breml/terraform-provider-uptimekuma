@@ -34,6 +34,8 @@ type UptimeKumaProviderModel struct {
     APIKey            types.String `tfsdk:"api_key"`             // Optional: 3.0 API key (sensitive)
     Headers           types.Map    `tfsdk:"headers"`             // Optional: request headers (sensitive)
     UserAgent         types.String `tfsdk:"user_agent"`          // Optional: default terraform-provider-uptimekuma/<version>
+    CACertificate     types.String `tfsdk:"ca_certificate"`      // Optional: PEM CAs trusted on top of the system's
+    CertificateFingerprint types.String `tfsdk:"certificate_fingerprint"` // Optional: pinned leaf SHA-256
     Timeout           types.String `tfsdk:"timeout"`             // Optional: overall connect budget
     PerAttemptTimeout types.String `tfsdk:"per_attempt_timeout"` // Optional: per-attempt cap
     OperationTimeout  types.String `tfsdk:"operation_timeout"`   // Optional: per-command bound
@@ -42,7 +44,8 @@ type UptimeKumaProviderModel struct {
 ```
 
 The credential attributes and their helpers live in [provider_auth.go](provider_auth.go); `api_key`,
-`headers` and `user_agent` in [provider_api_key.go](provider_api_key.go).
+`headers` and `user_agent` in [provider_api_key.go](provider_api_key.go); `ca_certificate` and
+`certificate_fingerprint` in [provider_tls.go](provider_tls.go).
 Provider attributes cannot be write-only (the framework's `IsWriteOnly()` is false for provider
 schemas), so the secrets are only `Sensitive`; the docs point at `ephemeral` variables instead.
 
@@ -57,6 +60,8 @@ schemas), so the secrets are only `Sensitive`; the docs point at `ephemeral` var
 - `UPTIMEKUMA_API_KEY` - API key of an Uptime Kuma 3.0 server
 - `UPTIMEKUMA_HEADERS` - `headers` as a JSON object of strings (`applyHeadersEnvironmentDefault`);
   anything else is an error on `headers` that never quotes the variable's content
+- `UPTIMEKUMA_CA_CERTIFICATE`, `UPTIMEKUMA_CERTIFICATE_FINGERPRINT` - TLS trust
+  (`applyTLSEnvironmentDefaults`, null or empty falls back, sources recorded)
 - `UPTIMEKUMA_TIMEOUT`, `UPTIMEKUMA_PER_ATTEMPT_TIMEOUT`, `UPTIMEKUMA_OPERATION_TIMEOUT`,
   `UPTIMEKUMA_MAX_RETRIES` - Connection options
 - `SOCKETIO_LOG_LEVEL` - Socket.IO client logging level (for debugging)
@@ -109,6 +114,15 @@ cannot have defaults, so `resolveUserAgent` applies `terraform-provider-uptimeku
   names that differ only in case and `User-Agent` (use `user_agent`) are rejected, each on the
   element path. The client's reserved-name list is deliberately not duplicated; `kuma.New` rejects
   those at connect time. An unknown map or value is rejected in `Configure` (`rejectUnknownHeaders`)
+- `ca_certificate` / `certificate_fingerprint` (`validateTLS`, in `ValidateConfig` for the
+  configuration and in `Configure` with the environment applied): the bundle needs one parseable PEM
+  certificate (`client.ValidateCACertificate`), the fingerprint must parse (`validFingerprint`, which
+  mirrors the client's rules; `TestValidFingerprint_MatchesClient` pins that against `kuma.New`) and
+  needs an `https`/`wss` endpoint, and the two conflict, because the fingerprint replaces the chain
+  verification. There is deliberately no `insecure_skip_verify`. `tlsErrorAdvice` gives a fingerprint
+  mismatch, an x509 verification failure and a rejected TLS configuration their own diagnostics,
+  ahead of `requestConfigErrorAdvice`. The acceptance container serves plain http, so these are
+  covered by `httptest.NewTLSServer` tests only
 - `totp_secret`: `totpSecretValidator` rejects a value that is not base32 at plan time;
   `ValidateConfig` checks the environment value (`validateEnvironmentTOTPSecret`), and the client
   package checks it again before connecting (`kuma.ErrInvalidTOTPSecret`). All three use

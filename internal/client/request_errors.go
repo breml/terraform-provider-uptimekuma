@@ -33,6 +33,17 @@ func IsEndpointConfigError(err error) bool {
 	return requestConfigOption(err) == kuma.RequestConfigBaseURL
 }
 
+// IsTLSConfigError reports whether err is kuma.New rejecting the TLS
+// configuration: a malformed certificate fingerprint, one next to a base URL
+// that is not https or wss, or an http.DefaultTransport it cannot clone. It is
+// a request configuration error, see IsRequestConfigError, whose fix lies in
+// `certificate_fingerprint` or `ca_certificate`.
+func IsTLSConfigError(err error) bool {
+	option := requestConfigOption(err)
+
+	return option == kuma.RequestConfigCertificateFingerprint || option == kuma.RequestConfigTLSConfig
+}
+
 // IsUserinfoError reports whether err is kuma.New rejecting a base URL with
 // userinfo (user:password@) next to an API key or an Authorization header. It
 // is a request configuration error, see IsRequestConfigError, whose fix lies
