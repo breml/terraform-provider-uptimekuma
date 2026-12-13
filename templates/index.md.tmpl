@@ -322,10 +322,11 @@ Against servers older than 2.5.0 some attributes behave differently:
 
 Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor: every TCP Port monitor is a plain TCP check.
 `smtp_security` and `expiry_notification` on `uptimekuma_monitor_tcp_port` are deprecated and only
-honoured by servers older than 2.5.8, where they enable the TLS check and the certificate expiry
-notification. The provider still sends both. For a TLS check on a newer server use `smtp_security`
-on `uptimekuma_monitor_smtp`, or `uptimekuma_monitor_http` with an `https://` URL for a certificate
-expiry notification.
+honoured by Uptime Kuma 2.1.0 to 2.5.7, where they enable the TLS check and the certificate expiry
+notification. The provider still sends both. On a newer server, use `smtp_security` on
+`uptimekuma_monitor_smtp` for an SMTP server, or `uptimekuma_monitor_http` with an `https://` URL and
+`expiry_notification = true` for an HTTPS service. Other TLS services such as IMAPS can only be
+monitored as plain TCP.
 
 ## Upgrading: `is_active` removed from notifications
 
@@ -361,7 +362,7 @@ whose TLS option was set outside Terraform. Configure `expiry_notification` on t
 it defaults to `false`, so a monitor with the option enabled plans `true -> false`.
 
 This provider does not manage the "expected TLS alert" option of a TCP port monitor. Against Uptime
-Kuma 2.5.7 and older, any apply that updates such a monitor clears the option without showing it in
+Kuma 2.1.0 to 2.5.7, any apply that updates such a monitor clears the option without showing it in
 the plan. Uptime Kuma 2.5.8 removed the option.
 
 ## Upgrading to Uptime Kuma 2.5.0

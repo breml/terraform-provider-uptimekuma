@@ -40,14 +40,14 @@ resource "uptimekuma_monitor_tcp_port" "example" {
 - `active` (Boolean) Monitor is active
 - `description` (String) Description
 - `domain_expiry_notification` (Boolean) Enable domain (WHOIS) expiry notification, independent of TLS certificate expiry notification (`expiry_notification`)
-- `expiry_notification` (Boolean, Deprecated) **Deprecated**: Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor and ignores this attribute. For a certificate expiry notification use `uptimekuma_monitor_http` with an `https://` URL. On Uptime Kuma 2.5.7 and older, enables the TLS check and certificate expiry notification while `smtp_security` is `secure` or `starttls`.
+- `expiry_notification` (Boolean, Deprecated) **Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from the TCP Port monitor. For a certificate expiry notification on an HTTPS service use `uptimekuma_monitor_http` with an `https://` URL and `expiry_notification = true`. On Uptime Kuma 2.1.0 to 2.5.7, enables the TLS check and certificate expiry notification while `smtp_security` is `secure` or `starttls`, or while the "expected TLS alert" option set in the web UI is in use.
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `max_retries` (Number) Maximum number of retries
 - `notification_ids` (List of Number) List of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `resend_interval` (Number) Resend interval in seconds
 - `retry_interval` (Number) Retry interval in seconds. Minimum 20, and like `interval` it has no upper bound since Uptime Kuma 2.5.0.
-- `smtp_security` (String, Deprecated) **Deprecated**: Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor and ignores this attribute; every TCP Port monitor is a plain TCP check. For a TLS check use `smtp_security` on `uptimekuma_monitor_smtp`, or `uptimekuma_monitor_http` with an `https://` URL. On Uptime Kuma 2.5.7 and older, the TLS mode: `nostarttls` (None), `secure` (SSL) or `starttls` (STARTTLS), checked only while `expiry_notification` is `true`. When unset, a value set on the monitor outside Terraform is cleared on the next apply.
+- `smtp_security` (String, Deprecated) **Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from the TCP Port monitor; every TCP Port monitor is a plain TCP check. For an SMTP server use `smtp_security` on `uptimekuma_monitor_smtp`; for an HTTPS service use `uptimekuma_monitor_http` with an `https://` URL. Uptime Kuma 2.5.8 and later offer no TLS check for other protocols such as IMAPS. On Uptime Kuma 2.1.0 to 2.5.7, the TLS mode: `nostarttls` (None), `secure` (SSL) or `starttls` (STARTTLS), checked only while `expiry_notification` is `true`. When unset, a value set on the monitor outside Terraform is cleared on the next apply.
 - `tags` (Attributes Set) Set of tags assigned to this monitor (see [below for nested schema](#nestedatt--tags))
 - `upside_down` (Boolean) Invert monitor status (treat DOWN as UP and vice versa)
 

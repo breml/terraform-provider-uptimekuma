@@ -77,22 +77,25 @@ func (*MonitorTCPPortResource) Schema(
 				},
 			},
 			"smtp_security": schema.StringAttribute{
-				MarkdownDescription: "**Deprecated**: Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor and " +
-					"ignores this attribute; every TCP Port monitor is a plain TCP check. For a TLS check use " +
-					"`smtp_security` on `uptimekuma_monitor_smtp`, or `uptimekuma_monitor_http` with an " +
-					"`https://` URL. On Uptime Kuma 2.5.7 and older, the TLS mode: `nostarttls` (None), " +
-					"`secure` (SSL) or `starttls` (STARTTLS), checked only while `expiry_notification` is " +
-					"`true`. When unset, a value set on the monitor outside Terraform is cleared on the next apply.",
+				MarkdownDescription: "**Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from " +
+					"the TCP Port monitor; every TCP Port monitor is a plain TCP check. For an SMTP server use " +
+					"`smtp_security` on `uptimekuma_monitor_smtp`; for an HTTPS service use " +
+					"`uptimekuma_monitor_http` with an `https://` URL. Uptime Kuma 2.5.8 and later offer no TLS " +
+					"check for other protocols such as IMAPS. On Uptime Kuma 2.1.0 to 2.5.7, the TLS mode: " +
+					"`nostarttls` (None), `secure` (SSL) or `starttls` (STARTTLS), checked only while " +
+					"`expiry_notification` is `true`. When unset, a value set on the monitor outside Terraform " +
+					"is cleared on the next apply.",
 				DeprecationMessage: tcpPortTLSDeprecationMessage,
 				Optional:           true,
 				Validators:         smtpSecurityValidators(),
 			},
 			"expiry_notification": schema.BoolAttribute{
-				MarkdownDescription: "**Deprecated**: Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor and " +
-					"ignores this attribute. For a certificate expiry notification use " +
-					"`uptimekuma_monitor_http` with an `https://` URL. On Uptime Kuma 2.5.7 and older, enables " +
-					"the TLS check and certificate expiry notification while `smtp_security` is `secure` or " +
-					"`starttls`.",
+				MarkdownDescription: "**Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from " +
+					"the TCP Port monitor. For a certificate expiry notification on an HTTPS service use " +
+					"`uptimekuma_monitor_http` with an `https://` URL and `expiry_notification = true`. On " +
+					"Uptime Kuma 2.1.0 to 2.5.7, enables the TLS check and certificate expiry notification while " +
+					"`smtp_security` is `secure` or `starttls`, or while the \"expected TLS alert\" option set in " +
+					"the web UI is in use.",
 				DeprecationMessage: tcpPortTLSDeprecationMessage,
 				Optional:           true,
 				Computed:           true,
@@ -105,10 +108,12 @@ func (*MonitorTCPPortResource) Schema(
 
 // tcpPortTLSDeprecationMessage is the deprecation warning of the TLS attributes
 // of the TCP Port monitor, which Uptime Kuma 2.5.8 removed.
-const tcpPortTLSDeprecationMessage = "Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor and " +
-	"ignores this attribute; it is only honoured by 2.5.7 and older and will be removed in a future " +
-	"version. For a TLS check use uptimekuma_monitor_smtp, or uptimekuma_monitor_http with an " +
-	"https:// URL for a certificate expiry notification."
+const tcpPortTLSDeprecationMessage = "Uptime Kuma 2.5.8 and later ignore this attribute, because " +
+	"Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor; only Uptime Kuma 2.1.0 to 2.5.7 honour it. " +
+	"The attribute will be removed in a future version of this provider. For an SMTP server use " +
+	"smtp_security on uptimekuma_monitor_smtp; for an HTTPS service use uptimekuma_monitor_http with an " +
+	"https:// URL and expiry_notification. Uptime Kuma 2.5.8 and later offer no TLS check for other " +
+	"protocols such as IMAPS."
 
 // Configure configures the TCP Port monitor resource with the API client.
 func (r *MonitorTCPPortResource) Configure(
