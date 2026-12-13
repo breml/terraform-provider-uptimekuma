@@ -16,8 +16,12 @@ pooling support.
 - [pool.go](pool.go) - Connection pooling implementation
 - [request_errors.go](request_errors.go) - Matchers for the client's errors (`IsRequestConfigError`,
   `IsEndpointConfigError` and `IsUserinfoError` on `*kuma.RequestConfigError`; `IsRefusedRedirect`,
-  `IsHTTPSUpgradeRedirect`, `IsAuthSchemeProbeError`, `IsPermanentProbeError` on its message text) and
-  `RedactURL`
+  `IsHTTPSUpgradeRedirect`, `IsAuthSchemeProbeError`, `IsPermanentProbeError` on its message text,
+  `IsTLSConfigError`) and `RedactURL`
+- [tls.go](tls.go) - `ValidateCACertificate` (`ErrInvalidCACertificate`: every PEM block must be a
+  certificate that parses), the `tls.Config` built from `CACertificate` (system pool plus the bundle; a
+  system pool that does not load is an error), `IsCertificateVerificationError`, the CA digest of the
+  pool mismatch message and `normalizeFingerprint` for the pool identity
 - [fallback.go](fallback.go) - `PasswordFallbackCause`, the password half of a `*kuma.SessionTokenFallbackError`
 - [client_test.go](client_test.go) - Client tests
 - [client_retry_test.go](client_retry_test.go) - Retry decisions, through the `connectFunc` fake
@@ -99,6 +103,8 @@ type Config struct {
     Headers              map[string]string // Optional: request headers, for kuma.WithHeaders
     UserAgent            string         // Optional: User-Agent, for kuma.WithUserAgent
     OnSessionTokenRejected func(error)  // Optional: told when the token was refused and the password took over
+    CACertificate        string         // Optional: PEM CAs trusted on top of the system's, for kuma.WithTLSConfig
+    CertificateFingerprint string       // Optional: pinned SHA-256 of the leaf, for kuma.WithCertificateFingerprint
 }
 ```
 
@@ -126,6 +132,13 @@ type Config struct {
   `Authorization: Bearer` value. `httpHeader` adds them in sorted order with `Add`. The client
   refuses any redirect that leaves the origin, http to https included
 - `APIKey`, `Headers` and `UserAgent` are passed only when set (`requestHeaderOptions`)
+- `CACertificate` and `CertificateFingerprint` are passed only when set (`tlsOptions`): either makes the
+  client clone `http.DefaultTransport`, and `kuma.New` fails if that is not an `*http.Transport`, so
+  never replace it. `New` rejects a bundle `ValidateCACertificate` refuses before the pool
+  (`ErrInvalidCACertificate`, naming the block); `newClientDirect` builds the `tls.Config` once for all
+  attempts. Both are part of the pool identity, the fingerprint normalised (`normalizeFingerprint`), so
+  two spellings of one pin share the connection; the mismatch message shows the bundle as a `sha256:`
+  digest
 - Each credential option is only passed to `kuma.New` when its field is set (`connectOptions`):
   `kuma.WithTOTPSecret("")` is not inert, it fails `kuma.New`
 - `TOTPSecret`, `SessionToken`, `AuthScheme`, `APIKey`, `Headers` and `UserAgent` are part of the
@@ -191,9 +204,12 @@ if err != nil {
 - Respects context cancellation during backoff
 - Permanent login failures (`kuma.ErrInvalidCredentials`, `ErrTwoFactorRequired`, `ErrInvalidTOTPCode`,
   `ErrTwoFactorLocked`, `ErrInvalidSessionToken` including `ErrUserInactive`, `ErrAuthRequired`,
-  `ErrAPIKeyUnsupported`, `ErrAPIKeyRejected`, `ErrAPIKeySetupRequired`) are returned after the first
+  `ErrAPIKeyUnsupported`, `ErrAPIKeyRejected`, `ErrAPIKeySetupRequired`), a server certificate that
+  does not match the pinned fingerprint (`kuma.ErrCertificateFingerprintMismatch`) and one that does not
+  verify (`IsCertificateVerificationError`) are returned after the first
   attempt: retrying them only burns attempts against the server's login rate limit. So are a rejected
-  header, API key, User-Agent or base URL (`IsRequestConfigError`, any `*kuma.RequestConfigError`) and
+  header, API key, User-Agent, base URL or certificate fingerprint (`IsRequestConfigError`, any
+  `*kuma.RequestConfigError`) and
   a refused cross-origin redirect (`IsRefusedRedirect`, matched on the client's message text).
   `client_real_errors_test.go` pins that against the real `kuma.New`. An auth scheme probe error
   (`IsAuthSchemeProbeError`) with a 4xx status is permanent too (`IsPermanentProbeError`, a proxy

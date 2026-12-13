@@ -207,6 +207,47 @@ provider "uptimekuma" {
 `user_agent` sets the User-Agent of every request. It defaults to
 `terraform-provider-uptimekuma/<provider version>`.
 
+### Private CAs and self-signed certificates
+
+An Uptime Kuma server whose certificate is not issued by a CA the system trusts can be reached over
+`https` in one of two ways.
+
+For a certificate issued by a private CA, set `ca_certificate` to the CA certificate in PEM. The
+provider trusts it in addition to the system's CAs and verifies the server's certificate chain, host
+name and validity period as usual, so a certificate the CA renews keeps working:
+
+```hcl
+provider "uptimekuma" {
+  endpoint       = "https://uptime-kuma.internal"
+  ca_certificate = file("${path.module}/internal-ca.pem")
+}
+```
+
+For a self-signed certificate, pin it with `certificate_fingerprint`, the SHA-256 fingerprint of the
+server's own certificate. The provider then accepts exactly that certificate and no other, without
+verifying its chain, host name or validity period. Read the fingerprint off the certificate on the
+server:
+
+```shell
+openssl x509 -noout -fingerprint -sha256 -in server.pem
+```
+
+```hcl
+provider "uptimekuma" {
+  endpoint                = "https://192.168.1.10:3001"
+  certificate_fingerprint = "AB:CD:...:EF"
+}
+```
+
+- A renewed certificate has a new fingerprint, even when it keeps the same key, so the pin has to be
+  updated with every renewal. A mismatch is reported with the fingerprint the server presented and
+  is not retried. For a certificate that is renewed automatically, trust its CA instead.
+- `certificate_fingerprint` requires an `https` (or `wss`) `endpoint`, and conflicts with
+  `ca_certificate`, which would have no effect next to it.
+- Neither turns verification off, and the provider offers no option that does.
+- Client certificates (mTLS) are not supported.
+- Both can be set via `UPTIMEKUMA_CA_CERTIFICATE` and `UPTIMEKUMA_CERTIFICATE_FINGERPRINT`.
+
 ### Keeping credentials out of the configuration
 
 Provider attributes cannot be write-only, but Terraform never stores the provider configuration in
@@ -352,6 +393,8 @@ The provider supports managing the following resources:
 
 - `api_key` (String, Sensitive) API key of an Uptime Kuma 3.0 server, used instead of a login. The provider presents it as `Authorization: Bearer <key>` on the Socket.IO handshake, which the server accepts only while "API and MCP" is enabled in its settings (`apiEnabled`, alpha upstream). It is the only credential of a provider that sets it, so it conflicts with `username`, `password`, `session_token` and `totp_secret`, with an `Authorization` header in `headers`, and with `auth_scheme = "socket"`: Uptime Kuma 2.x has no API key login on the Socket.IO API. Set in the configuration, it keeps the provider from reading `UPTIMEKUMA_USERNAME`, `UPTIMEKUMA_PASSWORD`, `UPTIMEKUMA_SESSION_TOKEN` and `UPTIMEKUMA_TOTP_SECRET`; a login credential set in the configuration keeps it from reading `UPTIMEKUMA_API_KEY`. A server with authentication disabled ignores the key. Can be set via `UPTIMEKUMA_API_KEY` environment variable, which applies when the attribute is unset or empty.
 - `auth_scheme` (String) How the provider authenticates: `auto` (default) detects it with one request before connecting, `socket` is the login command on the Socket.IO connection of Uptime Kuma 2.x, and `http` is the HTTP sign-in of Uptime Kuma 3.x. The detection is right for every Uptime Kuma release; pin the scheme only for a reverse proxy that answers the detection request itself. A pinned scheme the server does not speak fails the login. Can be set via `UPTIMEKUMA_AUTH_SCHEME` environment variable, which applies when the attribute is unset or empty.
+- `ca_certificate` (String) PEM bundle of CA certificates to trust in addition to the system's, for an Uptime Kuma server whose certificate a private CA issued, e.g. `file("ca.pem")`. The provider verifies the server's certificate chain, host name and validity period against them as usual. Every PEM block of the bundle must be a certificate that parses. Conflicts with `certificate_fingerprint`, which replaces the verification of the chain. Can be set via `UPTIMEKUMA_CA_CERTIFICATE` environment variable, which applies when the attribute is unset or empty.
+- `certificate_fingerprint` (String) SHA-256 fingerprint of the Uptime Kuma server's own (leaf) certificate, for a server with a self-signed certificate: hex, upper or lower case, optionally separated by `:`, as `openssl x509 -noout -fingerprint -sha256` prints it (its `sha256 Fingerprint=` prefix is accepted). The provider then accepts exactly that certificate and no other, without verifying its chain, host name or validity period. A renewed certificate has another fingerprint, even with the same key, so update the fingerprint with it, or trust the issuing CA with `ca_certificate` instead. Requires an `https` or `wss` `endpoint`, and conflicts with `ca_certificate`. Can be set via `UPTIMEKUMA_CERTIFICATE_FINGERPRINT` environment variable, which applies when the attribute is unset or empty.
 - `endpoint` (String) Uptime Kuma endpoint. The provider follows no redirect that leaves the origin (scheme, host and port) of the endpoint, an upgrade from `http` to `https` included, so set it to the URL Uptime Kuma is finally served from. Uptime Kuma cannot be served under a sub-path, so the endpoint must not have a path other than `/`; the provider rejects one that does. Can be set via `UPTIMEKUMA_ENDPOINT` environment variable, which applies when the attribute is unset or empty.
 - `headers` (Map of String, Sensitive) HTTP headers added to every request to Uptime Kuma, the Socket.IO handshake included, for an access proxy in front of it such as Cloudflare Access (`CF-Access-Client-Id` and `CF-Access-Client-Secret`). They are sent to the origin (scheme, host and port) of `endpoint` only, and the provider follows no redirect that leaves that origin, an upgrade from `http` to `https` included: set `endpoint` to the URL the redirect names instead. The headers the client and its transport set themselves (`Host`, `Origin`, `Connection`, `Upgrade`, `Accept`, `Accept-Encoding`, `Content-Type`, `Content-Length`, `Transfer-Encoding`, `TE`, `Trailer` and `Sec-WebSocket-*`) are rejected, and so is an `Authorization` header with a `Bearer` token, which belongs in `api_key`; `Authorization: Basic` for a reverse proxy is accepted, except next to `api_key`. `User-Agent` is rejected too, set it with `user_agent`. A value must not be empty, and two names that differ only in case are rejected. Can be set via `UPTIMEKUMA_HEADERS` environment variable as a JSON object of strings (e.g. `{"CF-Access-Client-Id":"..."}`), which applies when the attribute is unset or empty.
 - `max_retries` (Number) Maximum number of connection retry attempts (default: `3`). All retry attempts must complete within the overall `timeout` budget. Can be set via `UPTIMEKUMA_MAX_RETRIES` environment variable.

@@ -46,6 +46,24 @@ provider "uptimekuma" {
   }
 }
 
+# Uptime Kuma with a certificate from a private CA.
+provider "uptimekuma" {
+  alias          = "private_ca"
+  endpoint       = "https://uptime-kuma.internal"
+  ca_certificate = file("${path.module}/internal-ca.pem")
+  username       = "admin"
+  password       = var.uptimekuma_password
+}
+
+# Uptime Kuma with a self-signed certificate, pinned by its SHA-256 fingerprint.
+provider "uptimekuma" {
+  alias                   = "self_signed"
+  endpoint                = "https://192.168.1.10:3001"
+  certificate_fingerprint = "E3:44:2C:DF:88:A1:D6:30:AA:C1:2A:EC:0C:80:DF:03:22:9B:61:75:E2:2D:D6:8D:56:D1:28:92:6D:65:BE:A9"
+  username                = "admin"
+  password                = var.uptimekuma_password
+}
+
 # Ephemeral variables (Terraform 1.10+) keep the secrets out of saved plans.
 variable "uptimekuma_password" {
   type      = string

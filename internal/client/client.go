@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"maps"
@@ -166,6 +167,20 @@ type Config struct {
 	// reason can be read. It runs on the goroutine that called New, before New
 	// returns, and is never called for a token the server accepted.
 	OnSessionTokenRejected func(err error)
+	// CACertificate is a PEM bundle of CA certificates the client trusts in
+	// addition to the system's, see kuma.WithTLSConfig, for a server whose
+	// certificate a private CA issued. New rejects a bundle that
+	// ValidateCACertificate refuses with ErrInvalidCACertificate.
+	CACertificate string
+	// CertificateFingerprint pins the SHA-256 fingerprint of the server's
+	// leaf certificate, see kuma.WithCertificateFingerprint, for a server
+	// with a self-signed certificate. It replaces the verification of the
+	// chain, so CACertificate has no effect next to it.
+	CertificateFingerprint string
+
+	// tlsConfig is the TLS configuration built from CACertificate by
+	// newClientDirect, once for all attempts.
+	tlsConfig *tls.Config
 }
 
 // New creates a new Uptime Kuma client with optional connection pooling.
@@ -185,6 +200,12 @@ func New(ctx context.Context, config *Config) (*kuma.Client, error) {
 		if err != nil {
 			return nil, fmt.Errorf("check totp secret: %w", err)
 		}
+	}
+
+	// A bundle without a certificate is rejected here for the same reason.
+	err := ValidateCACertificate(config.CACertificate)
+	if err != nil {
+		return nil, fmt.Errorf("check ca certificate: %w", err)
 	}
 
 	if config.EnableConnectionPool {
@@ -208,6 +229,13 @@ func newClientDirect(ctx context.Context, config *Config) (*kuma.Client, error) 
 	// Shallow copy so we don't mutate the caller's config (important for pool config matching).
 	resolved := *config
 	resolved.ConnectTimeout = timeout
+
+	tlsConfig, err := caTLSConfig(config.CACertificate)
+	if err != nil {
+		return nil, fmt.Errorf("build ca trust: %w", err)
+	}
+
+	resolved.tlsConfig = tlsConfig
 
 	return newClientDirectWithRetry(ctx, &resolved, kuma.New, retryDelay)
 }
@@ -238,7 +266,12 @@ type retryDelayFunc func(err error, attempt int, remaining time.Duration) (time.
 // userinfo in the endpoint, see IsRequestConfigError), a refused redirect and
 // an auth scheme detection a proxy refused with a 4xx (see
 // IsPermanentProbeError) are permanent too: they say something about the
-// configuration, not about the moment.
+// configuration, not about the moment. So is a server certificate that does
+// not match the pinned fingerprint, kuma.ErrCertificateFingerprintMismatch,
+// and one whose chain, host name or validity period does not verify
+// (IsCertificateVerificationError): the server presents the same certificate
+// to the next attempt. A request configuration kuma.New rejects includes a
+// malformed certificate fingerprint or one next to a plain http endpoint.
 //
 // A session token the server refused, followed by a password login that
 // failed too, wraps kuma.ErrInvalidSessionToken whatever the password login
@@ -266,13 +299,15 @@ func isPermanentLoginError(err error) bool {
 		kuma.ErrAPIKeyUnsupported,
 		kuma.ErrAPIKeyRejected,
 		kuma.ErrAPIKeySetupRequired,
+		kuma.ErrCertificateFingerprintMismatch,
 	} {
 		if errors.Is(err, target) {
 			return true
 		}
 	}
 
-	return IsRequestConfigError(err) || IsRefusedRedirect(err) || IsPermanentProbeError(err)
+	return IsRequestConfigError(err) || IsRefusedRedirect(err) || IsPermanentProbeError(err) ||
+		IsCertificateVerificationError(err)
 }
 
 // isTOTPReplayRetryable reports whether err is a refused one-time code that
@@ -511,7 +546,26 @@ func connectOptions(config *Config, attemptTimeout time.Duration) []kuma.Option 
 		opts = append(opts, kuma.WithSessionTokenRejectedCallback(config.OnSessionTokenRejected))
 	}
 
-	return append(opts, requestHeaderOptions(config)...)
+	opts = append(opts, requestHeaderOptions(config)...)
+
+	return append(opts, tlsOptions(config)...)
+}
+
+// tlsOptions returns the options for the CA certificates and the pinned
+// fingerprint, each only when it is configured: either makes the client clone
+// http.DefaultTransport, which a client without them has no reason to do.
+func tlsOptions(config *Config) []kuma.Option {
+	var opts []kuma.Option
+
+	if config.tlsConfig != nil {
+		opts = append(opts, kuma.WithTLSConfig(config.tlsConfig))
+	}
+
+	if config.CertificateFingerprint != "" {
+		opts = append(opts, kuma.WithCertificateFingerprint(config.CertificateFingerprint))
+	}
+
+	return opts
 }
 
 // requestHeaderOptions returns the options for the API key, the headers and the
