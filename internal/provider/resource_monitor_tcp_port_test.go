@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,10 @@ import (
 // its default of false so existing states see no diff.
 func TestMonitorTCPPortTLSAttributesDeprecated(t *testing.T) {
 	t.Parallel()
+
+	if !strings.Contains(tcpPortTLSDeprecationMessage, "2.5.8") {
+		t.Fatalf("tcpPortTLSDeprecationMessage = %q, want it to name Uptime Kuma 2.5.8", tcpPortTLSDeprecationMessage)
+	}
 
 	resp := &frameworkresource.SchemaResponse{}
 	NewMonitorTCPPortResource().Schema(t.Context(), frameworkresource.SchemaRequest{}, resp)

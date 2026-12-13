@@ -79,7 +79,9 @@ func (*MonitorTCPPortResource) Schema(
 			"smtp_security": schema.StringAttribute{
 				MarkdownDescription: "**Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from " +
 					"the TCP Port monitor; every TCP Port monitor is a plain TCP check. For an SMTP server use " +
-					"`smtp_security` on `uptimekuma_monitor_smtp`; for an HTTPS service use " +
+					"`smtp_security` on `uptimekuma_monitor_smtp`, which fails the check on an invalid or " +
+					"expired certificate but sends no advance certificate expiry notification; for an HTTPS " +
+					"service use " +
 					"`uptimekuma_monitor_http` with an `https://` URL. Uptime Kuma 2.5.8 and later offer no TLS " +
 					"check for other protocols such as IMAPS. On Uptime Kuma 2.1.0 to 2.5.7, the TLS mode: " +
 					"`nostarttls` (None), `secure` (SSL) or `starttls` (STARTTLS), checked only while " +
@@ -111,7 +113,8 @@ func (*MonitorTCPPortResource) Schema(
 const tcpPortTLSDeprecationMessage = "Uptime Kuma 2.5.8 and later ignore this attribute, because " +
 	"Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor; only Uptime Kuma 2.1.0 to 2.5.7 honour it. " +
 	"The attribute will be removed in a future version of this provider. For an SMTP server use " +
-	"smtp_security on uptimekuma_monitor_smtp; for an HTTPS service use uptimekuma_monitor_http with an " +
+	"smtp_security on uptimekuma_monitor_smtp, which fails the check on an invalid or expired certificate " +
+	"but sends no advance certificate expiry notification; for an HTTPS service use uptimekuma_monitor_http with an " +
 	"https:// URL and expiry_notification. Uptime Kuma 2.5.8 and later offer no TLS check for other " +
 	"protocols such as IMAPS."
 

@@ -9,4 +9,3 @@ resource "uptimekuma_monitor_tcp_port" "example" {
   active                     = true
   domain_expiry_notification = false
 }
-
