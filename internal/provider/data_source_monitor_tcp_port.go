@@ -71,12 +71,14 @@ func (*MonitorTCPPortDataSource) Schema(
 				Computed:            true,
 			},
 			"smtp_security": schema.StringAttribute{
-				MarkdownDescription: "TLS mode: `nostarttls`, `secure` or `starttls`. Null when unset",
-				Computed:            true,
+				MarkdownDescription: "**Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from the TCP Port " +
+					"monitor. TLS mode: `nostarttls`, `secure` or `starttls`. Null when unset",
+				Computed: true,
 			},
 			"expiry_notification": schema.BoolAttribute{
-				MarkdownDescription: "Enable the TLS check and certificate expiry notification",
-				Computed:            true,
+				MarkdownDescription: "**Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from the TCP Port " +
+					"monitor. Enable the TLS check and certificate expiry notification",
+				Computed: true,
 			},
 			"domain_expiry_notification": schema.BoolAttribute{
 				MarkdownDescription: "Enable domain (WHOIS) expiry notification",

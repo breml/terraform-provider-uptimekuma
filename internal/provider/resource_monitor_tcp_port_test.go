@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	frameworkresource "github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -17,6 +20,44 @@ import (
 
 	"github.com/breml/go-uptime-kuma-client/monitor"
 )
+
+// TestMonitorTCPPortTLSAttributesDeprecated pins the deprecation of the TLS
+// attributes, which Uptime Kuma 2.5.8 ignores, and that expiry_notification keeps
+// its default of false so existing states see no diff.
+func TestMonitorTCPPortTLSAttributesDeprecated(t *testing.T) {
+	t.Parallel()
+
+	resp := &frameworkresource.SchemaResponse{}
+	NewMonitorTCPPortResource().Schema(t.Context(), frameworkresource.SchemaRequest{}, resp)
+
+	for _, name := range []string{"smtp_security", "expiry_notification"} {
+		attr := resp.Schema.Attributes[name]
+		if attr == nil {
+			t.Fatalf("attribute %s is missing", name)
+		}
+
+		if attr.GetDeprecationMessage() != tcpPortTLSDeprecationMessage {
+			t.Errorf("%s: DeprecationMessage = %q, want %q",
+				name, attr.GetDeprecationMessage(), tcpPortTLSDeprecationMessage)
+		}
+	}
+
+	if msg := resp.Schema.Attributes["domain_expiry_notification"].GetDeprecationMessage(); msg != "" {
+		t.Errorf("domain_expiry_notification: DeprecationMessage = %q, want it unaffected", msg)
+	}
+
+	expiry, ok := resp.Schema.Attributes["expiry_notification"].(schema.BoolAttribute)
+	if !ok || expiry.Default == nil {
+		t.Fatal("expiry_notification has no static default")
+	}
+
+	defaultResp := &defaults.BoolResponse{}
+	expiry.Default.DefaultBool(t.Context(), defaults.BoolRequest{}, defaultResp)
+
+	if defaultResp.PlanValue.ValueBool() {
+		t.Error("expiry_notification default = true, want false")
+	}
+}
 
 func TestAccMonitorTCPPortResource(t *testing.T) {
 	name := acctest.RandomWithPrefix("TestTCPPortMonitor")
