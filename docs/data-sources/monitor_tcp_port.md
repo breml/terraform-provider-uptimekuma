@@ -23,7 +23,7 @@ Get TCP Port monitor information by ID or name
 ### Read-Only
 
 - `domain_expiry_notification` (Boolean) Enable domain (WHOIS) expiry notification
-- `expiry_notification` (Boolean) Enable the TLS check and certificate expiry notification
+- `expiry_notification` (Boolean) **Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from the TCP Port monitor. On Uptime Kuma 2.1.0 to 2.5.7, enables the TLS check and certificate expiry notification
 - `hostname` (String) Hostname to monitor
 - `port` (Number) Port number
-- `smtp_security` (String) TLS mode: `nostarttls`, `secure` or `starttls`. Null when unset
+- `smtp_security` (String) **Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from the TCP Port monitor. On Uptime Kuma 2.1.0 to 2.5.7, the TLS mode: `nostarttls`, `secure` or `starttls`. Null when unset

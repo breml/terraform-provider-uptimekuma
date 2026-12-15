@@ -320,6 +320,15 @@ Against servers older than 2.5.0 some attributes behave differently:
 - `uptimekuma_notification_amootsms` needs Uptime Kuma 2.5.4 or later. Earlier versions save the
   notification without complaint, but fail every send with `Notification type is not supported`.
 
+Against Uptime Kuma 2.5.8 and later: Uptime Kuma 2.5.8 removed TLS from the TCP Port monitor, so
+every TCP Port monitor is a plain TCP check. `smtp_security` and `expiry_notification` on
+`uptimekuma_monitor_tcp_port` are deprecated and only honoured by Uptime Kuma 2.1.0 to 2.5.7, where
+they enable the TLS check and the certificate expiry notification. The provider still sends both. On
+a newer server, use `smtp_security` on `uptimekuma_monitor_smtp` for an SMTP server, which fails the
+check on an invalid or expired certificate but sends no advance certificate expiry notification. For
+an HTTPS service, use `uptimekuma_monitor_http` with an `https://` URL and
+`expiry_notification = true`. Other TLS services such as IMAPS can only be monitored as plain TCP.
+
 ## Upgrading: `is_active` removed from notifications
 
 All notification resources no longer have an `is_active` attribute. Delete it from your
@@ -348,13 +357,16 @@ only on a server that offers STARTTLS.
 
 The attribute also no longer defaults to `None`: unset now means null. A monitor that carries a
 value on the server, including one created with a removed value or set in the web UI, plans
-`<value> -> null` unless the attribute is configured. The same applies to the new `smtp_security`
-attribute on `uptimekuma_monitor_tcp_port`, so configure it before applying to a TCP port monitor
-whose TLS option was set outside Terraform. Configure `expiry_notification` on that resource too:
-it defaults to `false`, so a monitor with the option enabled plans `true -> false`.
+`<value> -> null` unless the attribute is configured. The same applies to the deprecated
+`smtp_security` attribute on `uptimekuma_monitor_tcp_port`, and `expiry_notification` on that
+resource defaults to `false`, so a monitor with the option enabled plans `true -> false`. Against
+Uptime Kuma 2.1.0 to 2.5.7, configure both before applying to a TCP port monitor whose TLS option
+was set outside Terraform. Against Uptime Kuma 2.5.8 and later, which ignores both, drop them and
+let the plan clear the values.
 
-This provider does not manage the "expected TLS alert" option of a TCP port monitor. Any apply that
-updates such a monitor clears the option without showing it in the plan.
+This provider does not manage the "expected TLS alert" option of a TCP port monitor. Against Uptime
+Kuma 2.1.0 to 2.5.7, any apply that updates such a monitor clears the option without showing it in
+the plan. Uptime Kuma 2.5.8 removed the option.
 
 ## Upgrading to Uptime Kuma 2.5.0
 
