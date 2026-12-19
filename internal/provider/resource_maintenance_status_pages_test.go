@@ -324,9 +324,8 @@ resource "uptimekuma_maintenance" "test" {
 }
 
 resource "uptimekuma_status_page" "test" {
-  slug      = %[2]q
-  title     = "Test Status Page"
-  published = true
+  slug  = %[2]q
+  title = "Test Status Page"
 }
 
 resource "uptimekuma_maintenance_status_pages" "test" {
@@ -388,9 +387,8 @@ resource "uptimekuma_monitor_http" "test" {
 }
 
 resource "uptimekuma_status_page" "test" {
-  slug      = %[3]q
-  title     = "Test Status Page"
-  published = true
+  slug  = %[3]q
+  title = "Test Status Page"
 }
 
 resource "uptimekuma_maintenance_monitors" "test" {

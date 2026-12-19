@@ -49,7 +49,8 @@ func TestAccStatusPageResource(t *testing.T) {
 				},
 			},
 			{
-				Config: testAccStatusPageResourceConfig(slug, titleUpdated, descriptionUpdated, false),
+				// Dropping published from the configuration keeps the value in state.
+				Config: testAccStatusPageResourceConfigWithoutPublished(slug, titleUpdated, descriptionUpdated),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"uptimekuma_status_page.test",
@@ -69,12 +70,22 @@ func TestAccStatusPageResource(t *testing.T) {
 					statecheck.ExpectKnownValue(
 						"uptimekuma_status_page.test",
 						tfjsonpath.New("published"),
-						knownvalue.Bool(false),
+						knownvalue.Bool(true),
 					),
 				},
 			},
 		},
 	})
+}
+
+func testAccStatusPageResourceConfigWithoutPublished(slug string, title string, description string) string {
+	return providerConfig() + fmt.Sprintf(`
+resource "uptimekuma_status_page" "test" {
+  slug        = %[1]q
+  title       = %[2]q
+  description = %[3]q
+}
+`, slug, title, description)
 }
 
 func testAccStatusPageResourceConfig(slug string, title string, description string, published bool) string {
@@ -112,7 +123,7 @@ func TestAccStatusPageResourceMinimal(t *testing.T) {
 					statecheck.ExpectKnownValue(
 						"uptimekuma_status_page.test",
 						tfjsonpath.New("published"),
-						knownvalue.Bool(false),
+						knownvalue.Bool(true),
 					),
 					statecheck.ExpectKnownValue(
 						"uptimekuma_status_page.test",
@@ -209,7 +220,6 @@ resource "uptimekuma_status_page" "test" {
   title                   = %[2]q
   description             = %[3]q
   theme                   = "light"
-  published               = true
   show_tags               = true
   show_powered_by         = false
   show_certificate_expiry = true
@@ -578,9 +588,8 @@ resource "uptimekuma_monitor_http" "test" {
 }
 
 resource "uptimekuma_status_page" "test" {
-  slug      = %[1]q
-  title     = %[2]q
-  published = true
+  slug  = %[1]q
+  title = %[2]q
 
   public_group_list = [
     {

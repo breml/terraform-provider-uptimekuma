@@ -586,14 +586,19 @@ type StatusPageResourceModel struct {
     Slug                  types.String  // Immutable (RequiresReplace)
     Title                 types.String
     Description           types.String
+    Icon                  types.String
     Theme                 types.String
-    PublishedAt           types.String
+    Published             types.Bool    // Deprecated, read from the server
     ShowTags              types.Bool
-    DomainNames           types.List
+    DomainNameList        types.List
+    GoogleAnalyticsID     types.String  // Deprecated, use AnalyticsType/AnalyticsID
+    AnalyticsType         types.String
+    AnalyticsID           types.String
+    AnalyticsScriptURL    types.String
     CustomCSS             types.String
     FooterText            types.String
     ShowPoweredBy         types.Bool
-    GoogleAnalyticsID     types.String
+    ShowCertificateExpiry types.Bool
     PublicGroupList       types.List    // List of PublicGroupModel
 }
 
@@ -610,6 +615,14 @@ type PublicMonitorModel struct {
     URL     types.String      // Custom clickable URL, overriding the monitor's own check URL
 }
 ```
+
+**`published`** is deprecated: on both 2.x and 3.x, Uptime Kuma's `saveStatusPage` never writes it
+and no route checks it, so every status page is public (the "Can fetch only if published" comment
+in `status-page-router.js` is stale). Read sets it from the server, `UseStateForUnknown` keeps it
+known on update, and `validateStatusPagePublished` rejects `published = false` (#520). Only a page
+migrated from Uptime Kuma 1.x can hold `false`; without import support this resource never manages
+one. Read also refreshes `show_tags`, `show_powered_by` and `show_certificate_expiry`, which the
+server does store.
 
 **Important**: Status pages were subject to perpetual diff bug (fixed in v0.1.6).
 See [Status Page Helpers](#status-page-helpers) section below.

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -182,10 +183,17 @@ func (*StatusPageResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Optional:            true,
 			},
 			"published": schema.BoolAttribute{
-				MarkdownDescription: "Whether page is publicly visible",
-				Optional:            true,
-				Computed:            true,
-				Default:             booldefault.StaticBool(false),
+				MarkdownDescription: "Deprecated, has no effect: Uptime Kuma ignores this setting and" +
+					" serves every status page publicly. The value is read from the server and is `true`" +
+					" for every page this resource creates. Setting it to `false` is rejected.",
+				Optional: true,
+				Computed: true,
+				DeprecationMessage: "Uptime Kuma serves every status page publicly and ignores this" +
+					" setting: `true` has no effect and `false` is rejected. Remove it from the" +
+					" configuration. It will become read-only in the next major version.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"show_tags": schema.BoolAttribute{
 				MarkdownDescription: "Show monitor tags on status page",
@@ -355,6 +363,10 @@ func (r *StatusPageResource) Create(ctx context.Context, req resource.CreateRequ
 
 	data.ID = types.Int64Value(retrievedSP.ID)
 
+	if data.Published.IsUnknown() {
+		data.Published = types.BoolValue(retrievedSP.Published)
+	}
+
 	updateStatusPageDataAfterSave(ctx, &data, savedGroups, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -436,11 +448,15 @@ func (r *StatusPageResource) Read(ctx context.Context, req resource.ReadRequest,
 
 	data.Theme = stringOrNullPreserveEmpty(sp.Theme, data.Theme)
 
-	// Note: The Uptime Kuma API's saveStatusPage endpoint does not actually update
-	// the published, show_tags, show_powered_by, and show_certificate_expiry fields
-	// (see server/socket-handlers/status-page-socket-handler.js line 160-167).
-	// Therefore, we don't update these fields from the API response to avoid drift.
-	// We keep whatever values are in the Terraform config/state.
+	// Uptime Kuma's saveStatusPage never writes published and the column defaults
+	// to true, so every page this resource creates reads back true, and
+	// ValidateConfig rejects a configured false. This holds because the resource
+	// has no import: a page migrated from Uptime Kuma 1.x can hold false, which a
+	// configured true would disagree with forever.
+	data.Published = types.BoolValue(sp.Published)
+	data.ShowTags = types.BoolValue(sp.ShowTags)
+	data.ShowPoweredBy = types.BoolValue(sp.ShowPoweredBy)
+	data.ShowCertificateExpiry = types.BoolValue(sp.ShowCertificateExpiry)
 
 	// When the deprecated google_analytics_id is in use, only update that field
 	// and leave the new analytics fields as null to avoid perpetual diffs.
@@ -661,7 +677,25 @@ func (*StatusPageResource) ValidateConfig(
 		return
 	}
 
+	validateStatusPagePublished(&config, resp)
 	validateStatusPageAnalytics(&config, resp)
+}
+
+// validateStatusPagePublished rejects published = false. Uptime Kuma's
+// saveStatusPage does not write published and no route checks it, so every
+// status page stays public; a false in the configuration would only ever
+// disagree with the value Read gets back from the server.
+func validateStatusPagePublished(config *StatusPageResourceModel, resp *resource.ValidateConfigResponse) {
+	if config.Published.IsNull() || config.Published.IsUnknown() || config.Published.ValueBool() {
+		return
+	}
+
+	resp.Diagnostics.AddAttributeError(
+		path.Root("published"),
+		"Unsupported published value",
+		"Uptime Kuma does not support unpublishing a status page: it ignores the published setting"+
+			" and serves every status page publicly. Remove the published attribute from the configuration.",
+	)
 }
 
 // validateStatusPageAnalytics reports an analytics configuration that Uptime Kuma would accept on

@@ -8,7 +8,6 @@ resource "uptimekuma_status_page" "example" {
   slug        = "example-status"
   title       = "Example Status Page"
   description = "Status page for our services"
-  published   = true
   show_tags   = true
   theme       = "light"
 

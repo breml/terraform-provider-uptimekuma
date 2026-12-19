@@ -158,9 +158,8 @@ resource "uptimekuma_monitor_http" "mon2" {
 }
 
 resource "uptimekuma_status_page" "test" {
-  slug      = %[1]q
-  title     = %[2]q
-  published = true
+  slug  = %[1]q
+  title = %[2]q
 
   public_group_list = [
     {
