@@ -550,7 +550,8 @@ sends the value returned by `applyExistingOnUpdate(ctx, req, &resp.Diagnostics)`
 the plan changes it from `false` to `true`. Sending the planned value on every Update would attach
 the notification to every monitor again on any unrelated change. Because an import starts at
 `false`, the first apply of a configuration with `true` after an import attaches the notification
-to all monitors. New notification resources do the same.
+to all monitors. New notification resources do the same, and so does `uptimekuma_proxy`, whose
+`apply_existing` sets the proxy on every monitor (`TestAccProxyResourceApplyExisting`).
 
 **Helper Function**: `withNotificationBaseAttributes(attrs map[string]schema.Attribute)` ([resource_notification_base.go](resource_notification_base.go))
 

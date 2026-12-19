@@ -25,6 +25,14 @@ var (
 	_ resource.ResourceWithImportState = &ProxyResource{}
 )
 
+// proxyApplyExistingDescription documents the apply_existing attribute of the proxy resource.
+const proxyApplyExistingDescription = "Set this proxy on all existing monitors. This is a one-time action: it " +
+	"runs when the proxy is created with `true`, or when the value changes from `false` to `true`. Other " +
+	"updates do not set it again, so monitors you move to another proxy afterwards keep it. Uptime Kuma does " +
+	"not store the value, so the provider does not refresh it from the server; the value in state is the one " +
+	"last applied. An imported proxy starts with `false`, so the first apply of a configuration with `true` " +
+	"after an import sets it on all monitors."
+
 // NewProxyResource returns a new instance of the proxy resource.
 func NewProxyResource() resource.Resource {
 	return &ProxyResource{}
@@ -117,7 +125,7 @@ func (*ProxyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Apply proxy to all existing monitors on creation",
+				MarkdownDescription: proxyApplyExistingDescription,
 			},
 		},
 	}
@@ -244,14 +252,16 @@ func (r *ProxyResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	// Build configuration from plan.
 	p := proxy.Config{
-		ID:            data.ID.ValueInt64(),
-		Protocol:      data.Protocol.ValueString(),
-		Host:          data.Host.ValueString(),
-		Port:          int(data.Port.ValueInt64()),
-		Auth:          data.Auth.ValueBool(),
-		Active:        data.Active.ValueBool(),
-		Default:       data.Default.ValueBool(),
-		ApplyExisting: data.ApplyExisting.ValueBool(),
+		ID:       data.ID.ValueInt64(),
+		Protocol: data.Protocol.ValueString(),
+		Host:     data.Host.ValueString(),
+		Port:     int(data.Port.ValueInt64()),
+		Auth:     data.Auth.ValueBool(),
+		Active:   data.Active.ValueBool(),
+		Default:  data.Default.ValueBool(),
+		// Uptime Kuma points every monitor at the proxy each time it is saved
+		// with applyExisting true, so only a false to true change sends it.
+		ApplyExisting: applyExistingOnUpdate(ctx, req, &resp.Diagnostics),
 	}
 
 	password := writeOnlyOrPlan(ctx, req.Config, "password", data.Password, &resp.Diagnostics)
