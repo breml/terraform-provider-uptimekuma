@@ -127,7 +127,6 @@ func setupKuma(pool *dockertest.Pool, url string) (*kuma.Client, error) {
 }
 
 func TestMain(m *testing.M) {
-	//nolint:revive // Exit is needed to propagate exitcode set by deferred cleanup.
 	os.Exit(runTests(m))
 }
 
