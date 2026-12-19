@@ -75,8 +75,9 @@ func connectionError(endpoint string, err error, secrets requestSecrets) (summar
 		)
 	}
 
-	// The typed errors come first: they are the server's answer, and the
-	// message text requestConfigErrorAdvice matches on may occur in them too.
+	// The login errors come first: they are the server's answer, and an error
+	// that wraps one of them may wrap an error requestConfigErrorAdvice
+	// matches as well.
 	summary, nextStep := loginErrorAdvice(err)
 	if summary != "" {
 		return summary, fmt.Sprintf(

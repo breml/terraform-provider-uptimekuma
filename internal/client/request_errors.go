@@ -4,9 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
-	"strings"
 
 	kuma "github.com/breml/go-uptime-kuma-client"
 )
@@ -66,34 +63,29 @@ func requestConfigOption(err error) kuma.RequestConfigOption {
 
 // IsRefusedRedirect reports whether err is the client refusing a redirect that
 // leaves the base URL's origin, an upgrade from http to https on the same host
-// included. The client follows no such redirect, so the base URL itself has to
-// change, which the error names. Like IsRequestConfigError, it matches the
-// client's message text.
+// included (a *kuma.RedirectError). The client follows no such redirect, so
+// the base URL itself has to change, which the error names.
 func IsRefusedRedirect(err error) bool {
-	return IsHTTPSUpgradeRedirect(err) || (err != nil && strings.Contains(err.Error(), "leaves the server's origin"))
+	return errors.Is(err, kuma.ErrRedirectRefused)
 }
 
 // IsHTTPSUpgradeRedirect reports whether err is the client refusing a
 // redirect from http to https on the same host, see IsRefusedRedirect.
 func IsHTTPSUpgradeRedirect(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "upgrades to https;")
+	redirectErr, ok := errors.AsType[*kuma.RedirectError](err)
+
+	return ok && redirectErr.HTTPSUpgrade
 }
 
 // IsAuthSchemeProbeError reports whether err is the client's auth scheme
-// detection getting an answer that is neither Uptime Kuma 2.x nor 3.x: a
-// redirect within the server's origin, or a status and Content-Type no Uptime
-// Kuma gives, such as an access proxy refusing the request. It matches the
-// client's message text, like IsRequestConfigError. Such an error is retried,
-// because a 5xx from a proxy may well pass, unless IsPermanentProbeError.
+// detection getting an answer that is neither Uptime Kuma 2.x nor 3.x (a
+// *kuma.ProbeError): a redirect within the server's origin, one that cannot
+// be followed to its end such as a loop, or a status and Content-Type no
+// Uptime Kuma gives, such as an access proxy refusing the request. Such an
+// error is retried, because a 5xx from a proxy may well pass, unless
+// IsPermanentProbeError.
 func IsAuthSchemeProbeError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	msg := err.Error()
-
-	return strings.Contains(msg, "detect auth scheme: GET ") &&
-		(strings.Contains(msg, " was redirected to ") || strings.Contains(msg, " answered status "))
+	return errors.Is(err, kuma.ErrAuthSchemeProbe)
 }
 
 // RedactURL returns rawURL with the password of its userinfo replaced, see
@@ -108,12 +100,6 @@ func RedactURL(rawURL string) string {
 	return parsed.Redacted()
 }
 
-// probeStatusPattern finds the status in the error of an auth scheme detection
-// that got an answer no Uptime Kuma gives, see IsAuthSchemeProbeError. The text
-// is the client's: "detect auth scheme: GET <url> answered status <code> with
-// Content-Type <type>".
-var probeStatusPattern = regexp.MustCompile(`detect auth scheme: GET \S+ answered status (\d{3}) with Content-Type `)
-
 // IsPermanentProbeError reports whether err is an auth scheme detection that
 // got a 4xx answer no Uptime Kuma gives, see IsAuthSchemeProbeError. Uptime
 // Kuma answers the detection with a 2xx (JSON on 3.x, the HTML catch-all on
@@ -123,20 +109,17 @@ var probeStatusPattern = regexp.MustCompile(`detect auth scheme: GET \S+ answere
 // wants credentials, which another attempt with the same configuration does
 // not bring. A 408, 425 or 429 says to try again later, as a rate-limiting
 // gateway does; those, a 5xx and a redirect within the origin may pass, and
-// are retried.
+// are retried. The status of a redirected probe is that of the page it led
+// to, and the one of a redirect that could not be followed is a 3xx, so
+// neither is judged by its status.
 func IsPermanentProbeError(err error) bool {
-	if err == nil {
+	probeErr, ok := errors.AsType[*kuma.ProbeError](err)
+	if !ok || probeErr.Redirected || probeErr.Err != nil {
 		return false
 	}
 
-	match := probeStatusPattern.FindStringSubmatch(err.Error())
-	if match == nil {
-		return false
-	}
-
-	status, convErr := strconv.Atoi(match[1])
-
-	if convErr != nil || status < 400 || status >= 500 {
+	status := probeErr.StatusCode
+	if status < 400 || status >= 500 {
 		return false
 	}
 

@@ -141,8 +141,8 @@ recognise, so the user is never told to add the `username` and `password` they a
 `apiKeyErrorAdvice` (the tail of `loginErrorAdvice`) covers `kuma.ErrAPIKeyUnsupported` (2.x),
 `kuma.ErrAPIKeyRejected` (invalid key, "API and MCP" off, or `http` pinned against 2.x, which the
 server does not tell apart) and `kuma.ErrAPIKeySetupRequired`. The typed errors are matched first;
-`requestConfigErrorAdvice` runs after them, for the client's `*kuma.RequestConfigError` and the
-errors it reports as plain text, matched in [../client/request_errors.go](../client/request_errors.go):
+`requestConfigErrorAdvice` runs after them, for the client's `*kuma.RequestConfigError`,
+`*kuma.RedirectError` and `*kuma.ProbeError`, matched in [../client/request_errors.go](../client/request_errors.go):
 an endpoint with userinfo next to a key (`IsUserinfoError`, own summary pointing at `endpoint`), an
 endpoint the client rejects itself (`IsEndpointConfigError`, summary `invalid endpoint`, which does
 not quote the endpoint), a rejected header,

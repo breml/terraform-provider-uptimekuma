@@ -217,10 +217,9 @@ func TestIsPermanentLoginError_APIKeyAndRequestConfig(t *testing.T) {
 		&kuma.RequestConfigError{Option: kuma.RequestConfigAPIKey},
 		&kuma.RequestConfigError{Option: kuma.RequestConfigUserinfo},
 		&kuma.RequestConfigError{Option: kuma.RequestConfigBaseURL},
-		errors.New(`Get "http://kuma/api/entry-page": redirect from http://kuma/api/entry-page to ` +
-			"https://kuma/api/entry-page upgrades to https; use https://kuma as the base URL"),
-		errors.New(`Get "http://a/x": redirect from http://a/x to http://b/x leaves the server's origin; ` +
-			"connect to the server on http://b"),
+		fmt.Errorf("get: %w", &kuma.RedirectError{From: "http://kuma/x", To: "https://kuma/x", HTTPSUpgrade: true}),
+		fmt.Errorf("get: %w", &kuma.RedirectError{From: "http://a/x", To: "http://b/x"}),
+		fmt.Errorf("connect: %w", &kuma.ProbeError{StatusCode: http.StatusForbidden}),
 	} {
 		if !isPermanentLoginError(err) {
 			t.Errorf("expected %q to be permanent", err)
@@ -230,6 +229,8 @@ func TestIsPermanentLoginError_APIKeyAndRequestConfig(t *testing.T) {
 	for _, err := range []error{
 		errors.New("dial tcp: connection refused"),
 		errors.New("wait for ready events: timeout"),
+		fmt.Errorf("connect: %w", &kuma.ProbeError{StatusCode: http.StatusBadGateway}),
+		fmt.Errorf("connect: %w", &kuma.ProbeError{StatusCode: http.StatusUnauthorized, Redirected: true}),
 	} {
 		if isPermanentLoginError(err) {
 			t.Errorf("expected %q to be retried", err)
