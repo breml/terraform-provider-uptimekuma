@@ -611,6 +611,11 @@ type PublicMonitorModel struct {
 }
 ```
 
+**`published`** is deprecated: Uptime Kuma's `saveStatusPage` never writes it and no route checks
+it, so every status page is public. Read sets it from the server, `UseStateForUnknown` keeps it
+known on update, and `validateStatusPagePublished` rejects `published = false` (#520). Read also
+refreshes `show_tags`, `show_powered_by` and `show_certificate_expiry`, which the server does store.
+
 **Important**: Status pages were subject to perpetual diff bug (fixed in v0.1.6).
 See [Status Page Helpers](#status-page-helpers) section below.
 
