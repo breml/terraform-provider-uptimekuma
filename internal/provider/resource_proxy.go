@@ -2,9 +2,12 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -17,7 +20,10 @@ import (
 	"github.com/breml/go-uptime-kuma-client/proxy"
 )
 
-var _ resource.Resource = &ProxyResource{}
+var (
+	_ resource.Resource                = &ProxyResource{}
+	_ resource.ResourceWithImportState = &ProxyResource{}
+)
 
 // NewProxyResource returns a new instance of the proxy resource.
 func NewProxyResource() resource.Resource {
@@ -209,7 +215,9 @@ func (r *ProxyResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	data.Auth = types.BoolValue(p.Auth)
 	data.Active = types.BoolValue(p.Active)
 	data.Default = types.BoolValue(p.Default)
-	// apply_existing is not returned by the API, so we preserve the state value
+	// apply_existing is not returned by the API, so we preserve the state value; an import
+	// has none and starts at the schema default false.
+	data.ApplyExisting = applyExistingFromState(data.ApplyExisting)
 	// password is not set from API response to avoid storing plaintext password in state
 	// password is preserved from Terraform state
 
@@ -287,4 +295,24 @@ func (r *ProxyResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 	err := r.client.DeleteProxy(ctx, data.ID.ValueInt64())
 	deletedWithoutEvent(&resp.Diagnostics, err, "failed to delete proxy")
+}
+
+// ImportState imports an existing proxy by ID. Read does not refresh the password, so an
+// imported proxy with authentication has no password in state until the next apply sets it.
+func (*ProxyResource) ImportState(
+	ctx context.Context,
+	req resource.ImportStateRequest,
+	resp *resource.ImportStateResponse,
+) {
+	id, err := strconv.ParseInt(req.ID, 10, 64)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Invalid Import ID",
+			fmt.Sprintf("Import ID must be a valid integer, got: %s", req.ID),
+		)
+
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }

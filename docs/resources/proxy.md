@@ -100,3 +100,14 @@ resource "uptimekuma_proxy" "write_only" {
 ### Read-Only
 
 - `id` (Number) Proxy identifier
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import a proxy by its ID.
+terraform import uptimekuma_proxy.example 1
+```

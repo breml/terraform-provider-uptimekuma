@@ -86,6 +86,11 @@ func TestAccProxyResource(t *testing.T) {
 					),
 				},
 			},
+			{
+				ResourceName:      "uptimekuma_proxy.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }
@@ -126,6 +131,13 @@ func TestAccProxyResourceWithAuth(t *testing.T) {
 						knownvalue.StringExact(username),
 					),
 				},
+			},
+			// Read does not refresh the password, so an import leaves it unset.
+			{
+				ResourceName:            "uptimekuma_proxy.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"password"},
 			},
 		},
 	})
@@ -277,9 +289,9 @@ func TestAccProxyResourceWriteOnly(t *testing.T) {
 	host := acctest.RandomWithPrefix("wo") + ".proxy.example.com"
 
 	resource.Test(t, testAccWriteOnlyTestCase(t, writeOnlyTestCase{
-		addr:     "uptimekuma_proxy.test",
-		attrs:    []string{"password"},
-		noImport: true,
+		addr:        "uptimekuma_proxy.test",
+		attrs:       []string{"password"},
+		importOmits: []string{"password"},
 		config: func(secret string, version string) string {
 			return providerConfig() + fmt.Sprintf(`
 resource "uptimekuma_proxy" "test" {
