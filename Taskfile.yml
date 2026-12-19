@@ -7,7 +7,7 @@ tasks:
     desc: "Install tools"
     cmds:
       - go build -v -o bin/newline-after-block github.com/breml/newline-after-block/cmd/newline-after-block
-      - go build -v -o bin/lefthook github.com/evilmartians/lefthook/v2
+      - go -C tools/lefthook build -v -o ../../bin/lefthook github.com/evilmartians/lefthook/v2
       - go build -v -o bin/task github.com/go-task/task/v3/cmd/task
       - go build -v -o bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
       - go build -v -o bin/gofumpt mvdan.cc/gofumpt
