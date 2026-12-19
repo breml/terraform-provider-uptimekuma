@@ -71,7 +71,7 @@ func withWriteOnlySecret(
 		stored.MarkdownDescription += "."
 	}
 
-	stored.MarkdownDescription += fmt.Sprintf(" Stored in state; use `%s` to keep it out of state.", woName)
+	stored.MarkdownDescription += fmt.Sprintf(" Stored in state; use %#q to keep it out of state.", woName)
 	attrs[name] = stored
 
 	attrs[woName] = schema.StringAttribute{

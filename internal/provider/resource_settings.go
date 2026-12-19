@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -75,134 +76,154 @@ func (*SettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"— only one instance should exist per Uptime Kuma server. " +
 			"Deleting this resource only removes it from Terraform state; " +
 			"the settings persist on the server.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:            true,
-				MarkdownDescription: "Settings identifier (always `settings`).",
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"server_timezone": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Server timezone (e.g. `Europe/Berlin`).",
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"keep_data_period_days": schema.Int64Attribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Number of days to keep monitoring data.",
-				PlanModifiers: []planmodifier.Int64{
-					int64planmodifier.UseStateForUnknown(),
-				},
-			},
-			"check_update": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Enable automatic update checks.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"search_engine_index": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Allow search engines to index the status pages.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"entry_page": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Entry page shown after login (e.g. `dashboard` or `statusPage-<slug>`).",
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"nscd": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Enable NSCD (Name Service Cache Daemon) for DNS caching.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"tls_expiry_notify_days": schema.ListAttribute{
-				ElementType:         types.Int64Type,
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Days before TLS certificate expiry to send notifications (e.g. `[7, 14, 21]`).",
-				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"trust_proxy": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Trust reverse proxy headers.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"primary_base_url": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Primary base URL for the Uptime Kuma instance.",
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"steam_api_key": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				Sensitive:           true,
-				MarkdownDescription: "Steam API key for Steam Game Server monitoring.",
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"chrome_executable": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Path to Chrome/Chromium executable for Real Browser monitoring.",
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"prometheus_api_enabled": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Serve the Prometheus metrics on `/metrics`. Uptime Kuma 3.0 answers " +
-					"`/metrics` with 404 unless this is `true`, and it is off by default. Scraping also takes " +
-					"valid credentials, unless authentication is disabled on the server. Uptime Kuma 3.0 only: " +
-					"null while never saved and on an older server, where the provider refuses a configured value.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"api_enabled": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Enable \"API and MCP\": the HTTP API, MCP and the login with an API key, " +
-					"which the provider's `api_key` needs. Off by default, and marked alpha upstream, so its " +
-					"behaviour may still change. Turn it on with another login first: a provider configured " +
-					"only with `api_key` cannot connect while it is off. For the same reason, do not turn it " +
-					"off from a provider that logs in only with `api_key`: the apply succeeds, and the next " +
-					"run cannot connect. Uptime Kuma 3.0 only: null on an older server or while never saved; " +
-					"on an older server the provider refuses a configured value.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-		},
+		Attributes: settingsAttributes(),
 	}
 
 	resp.Schema.Attributes = withWriteOnlySecret(resp.Schema.Attributes, "steam_api_key",
 		"Steam API key for Steam Game Server monitoring")
+}
+
+// settingsAttributes returns the attributes of the settings resource.
+func settingsAttributes() map[string]schema.Attribute {
+	attrs := settingsServerAttributes()
+	maps.Copy(attrs, settingsIntegrationAttributes())
+
+	return attrs
+}
+
+// settingsServerAttributes returns the attributes of the general server settings.
+func settingsServerAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		"id": schema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Settings identifier (always `settings`).",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"server_timezone": schema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Server timezone (e.g. `Europe/Berlin`).",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"keep_data_period_days": schema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Number of days to keep monitoring data.",
+			PlanModifiers: []planmodifier.Int64{
+				int64planmodifier.UseStateForUnknown(),
+			},
+		},
+		"check_update": schema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Enable automatic update checks.",
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"search_engine_index": schema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Allow search engines to index the status pages.",
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"entry_page": schema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Entry page shown after login (e.g. `dashboard` or `statusPage-<slug>`).",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"nscd": schema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Enable NSCD (Name Service Cache Daemon) for DNS caching.",
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseStateForUnknown(),
+			},
+		},
+	}
+}
+
+// settingsIntegrationAttributes returns the attributes of the TLS, proxy, monitor
+// integration and API settings.
+func settingsIntegrationAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		"tls_expiry_notify_days": schema.ListAttribute{
+			ElementType:         types.Int64Type,
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Days before TLS certificate expiry to send notifications (e.g. `[7, 14, 21]`).",
+			PlanModifiers: []planmodifier.List{
+				listplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"trust_proxy": schema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Trust reverse proxy headers.",
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"primary_base_url": schema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Primary base URL for the Uptime Kuma instance.",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"steam_api_key": schema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			Sensitive:           true,
+			MarkdownDescription: "Steam API key for Steam Game Server monitoring.",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"chrome_executable": schema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Path to Chrome/Chromium executable for Real Browser monitoring.",
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"prometheus_api_enabled": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Serve the Prometheus metrics on `/metrics`. Uptime Kuma 3.0 answers " +
+				"`/metrics` with 404 unless this is `true`, and it is off by default. Scraping also takes " +
+				"valid credentials, unless authentication is disabled on the server. Uptime Kuma 3.0 only: " +
+				"null while never saved and on an older server, where the provider refuses a configured value.",
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"api_enabled": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Enable \"API and MCP\": the HTTP API, MCP and the login with an API key, " +
+				"which the provider's `api_key` needs. Off by default, and marked alpha upstream, so its " +
+				"behaviour may still change. Turn it on with another login first: a provider configured " +
+				"only with `api_key` cannot connect while it is off. For the same reason, do not turn it " +
+				"off from a provider that logs in only with `api_key`: the apply succeeds, and the next " +
+				"run cannot connect. Uptime Kuma 3.0 only: null on an older server or while never saved; " +
+				"on an older server the provider refuses a configured value.",
+			PlanModifiers: []planmodifier.Bool{
+				boolplanmodifier.UseStateForUnknown(),
+			},
+		},
+	}
 }
 
 // Configure configures the resource with the API client and password.
