@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -39,6 +41,14 @@ func TestValidateStatusPagePublished(t *testing.T) {
 			if got := resp.Diagnostics.HasError(); got != tc.wantError {
 				t.Fatalf("HasError() = %t, want %t: %v", got, tc.wantError, resp.Diagnostics)
 			}
+
+			if tc.wantError {
+				errs := resp.Diagnostics.Errors()
+				withPath, ok := errs[0].(diag.DiagnosticWithPath)
+				if !ok || !withPath.Path().Equal(path.Root("published")) {
+					t.Fatalf("error %v is not attached to the published attribute", errs[0])
+				}
+			}
 		})
 	}
 }
@@ -56,6 +66,50 @@ func TestAccStatusPageResourcePublishedFalseRejected(t *testing.T) {
 			{
 				Config:      testAccStatusPageResourceConfig(slug, "Unpublished", "Unpublished page", false),
 				ExpectError: regexp.MustCompile(`Unsupported published value`),
+			},
+		},
+	})
+}
+
+// TestAccStatusPageResourceUpgradeFromPublishedFalse pins the upgrade from
+// v0.7.0, whose default stored published = false in state although the server
+// holds true: the refresh corrects the state without planning a change.
+// It is skipped on Uptime Kuma 3.x, where the client in v0.7.0 has a reconnect
+// race; the server handles published the same way on 2.x and 3.x.
+func TestAccStatusPageResourceUpgradeFromPublishedFalse(t *testing.T) {
+	testAccSkipFromKumaMajor(t, 3)
+
+	slug := acctest.RandomWithPrefix("test-upgrade")
+	title := "Upgraded Status Page"
+
+	tfresource.ParallelTest(t, tfresource.TestCase{
+		PreCheck: func() { testAccPreCheck(t) },
+		Steps: []tfresource.TestStep{
+			{
+				ExternalProviders: map[string]tfresource.ExternalProvider{
+					"uptimekuma": {
+						Source:            "breml/uptimekuma",
+						VersionConstraint: "0.7.0",
+					},
+				},
+				Config: testAccStatusPageResourceConfig(slug, title, "Upgrade test", false),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(
+						"uptimekuma_status_page.test", tfjsonpath.New("published"), knownvalue.Bool(false),
+					),
+				},
+			},
+			{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Config:                   testAccStatusPageResourceConfigWithoutPublished(slug, title, "Upgrade test"),
+				ConfigPlanChecks: tfresource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(
+						"uptimekuma_status_page.test", tfjsonpath.New("published"), knownvalue.Bool(true),
+					),
+				},
 			},
 		},
 	})
@@ -94,8 +148,19 @@ func TestAccStatusPageResourceReadsDisplayFlags(t *testing.T) {
 				ConfigStateChecks: flagChecks(false, true, false),
 			},
 			{
-				PreConfig: func() { testAccFlipStatusPageDisplayFlags(t, slug) },
-				Config:    config,
+				// Each flag must come back flipped from the server on its own: an
+				// Update plan alone would show up as soon as any one of them drifted.
+				PreConfig:          func() { testAccFlipStatusPageDisplayFlags(t, slug) },
+				RefreshState:       true,
+				ExpectNonEmptyPlan: true,
+				Check: tfresource.ComposeAggregateTestCheckFunc(
+					tfresource.TestCheckResourceAttr("uptimekuma_status_page.test", "show_tags", "true"),
+					tfresource.TestCheckResourceAttr("uptimekuma_status_page.test", "show_powered_by", "false"),
+					tfresource.TestCheckResourceAttr("uptimekuma_status_page.test", "show_certificate_expiry", "true"),
+				),
+			},
+			{
+				Config: config,
 				ConfigPlanChecks: tfresource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("uptimekuma_status_page.test", plancheck.ResourceActionUpdate),

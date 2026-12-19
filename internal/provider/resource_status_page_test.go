@@ -49,7 +49,7 @@ func TestAccStatusPageResource(t *testing.T) {
 				},
 			},
 			{
-				// Dropping published from the configuration keeps the value read from the server.
+				// Dropping published from the configuration keeps the value in state.
 				Config: testAccStatusPageResourceConfigWithoutPublished(slug, titleUpdated, descriptionUpdated),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
@@ -220,7 +220,6 @@ resource "uptimekuma_status_page" "test" {
   title                   = %[2]q
   description             = %[3]q
   theme                   = "light"
-  published               = true
   show_tags               = true
   show_powered_by         = false
   show_certificate_expiry = true
@@ -589,9 +588,8 @@ resource "uptimekuma_monitor_http" "test" {
 }
 
 resource "uptimekuma_status_page" "test" {
-  slug      = %[1]q
-  title     = %[2]q
-  published = true
+  slug  = %[1]q
+  title = %[2]q
 
   public_group_list = [
     {

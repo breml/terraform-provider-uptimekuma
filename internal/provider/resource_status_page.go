@@ -183,15 +183,14 @@ func (*StatusPageResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Optional:            true,
 			},
 			"published": schema.BoolAttribute{
-				MarkdownDescription: "Whether the status page is publicly visible. Uptime Kuma does not" +
-					" store this setting and serves every status page publicly, so the value is read" +
-					" from the server and is `true` for every page created by Uptime Kuma." +
-					" Setting it to `false` is rejected.",
+				MarkdownDescription: "Deprecated, has no effect: Uptime Kuma ignores this setting and" +
+					" serves every status page publicly. The value is read from the server and is `true`" +
+					" for every page this resource creates. Setting it to `false` is rejected.",
 				Optional: true,
 				Computed: true,
-				DeprecationMessage: "Uptime Kuma does not support changing whether a status page is" +
-					" published, so this attribute has no effect. Remove it from the configuration." +
-					" It will become read-only in the next major version.",
+				DeprecationMessage: "Uptime Kuma serves every status page publicly and ignores this" +
+					" setting: `true` has no effect and `false` is rejected. Remove it from the" +
+					" configuration. It will become read-only in the next major version.",
 				PlanModifiers: []planmodifier.Bool{
 					boolplanmodifier.UseStateForUnknown(),
 				},
@@ -449,9 +448,11 @@ func (r *StatusPageResource) Read(ctx context.Context, req resource.ReadRequest,
 
 	data.Theme = stringOrNullPreserveEmpty(sp.Theme, data.Theme)
 
-	// Uptime Kuma's saveStatusPage never writes published, so the server value is
-	// what the page really is; ValidateConfig rejects a configured false, which is
-	// the only value that could disagree with it.
+	// Uptime Kuma's saveStatusPage never writes published and the column defaults
+	// to true, so every page this resource creates reads back true, and
+	// ValidateConfig rejects a configured false. This holds because the resource
+	// has no import: a page migrated from Uptime Kuma 1.x can hold false, which a
+	// configured true would disagree with forever.
 	data.Published = types.BoolValue(sp.Published)
 	data.ShowTags = types.BoolValue(sp.ShowTags)
 	data.ShowPoweredBy = types.BoolValue(sp.ShowPoweredBy)
@@ -512,18 +513,6 @@ func (r *StatusPageResource) Update(ctx context.Context, req resource.UpdateRequ
 	if err != nil {
 		resp.Diagnostics.AddError("failed to update status page", err.Error())
 		return
-	}
-
-	// UseStateForUnknown keeps published known on every update of a page created
-	// by this provider; the lookup only covers a state that lacks the value.
-	if data.Published.IsUnknown() {
-		retrievedSP, err := r.client.GetStatusPage(ctx, data.Slug.ValueString())
-		if err != nil {
-			resp.Diagnostics.AddError("failed to read status page after update", err.Error())
-			return
-		}
-
-		data.Published = types.BoolValue(retrievedSP.Published)
 	}
 
 	updateStatusPageDataAfterSave(ctx, &data, savedGroups, &resp.Diagnostics)

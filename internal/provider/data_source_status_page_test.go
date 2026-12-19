@@ -44,7 +44,6 @@ resource "uptimekuma_status_page" "test" {
   slug        = %[1]q
   title       = %[2]q
   description = "Test status page"
-  published   = true
 }
 
 data "uptimekuma_status_page" "test" {
