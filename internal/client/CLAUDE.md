@@ -15,9 +15,9 @@ pooling support.
 - [client.go](client.go) - Client creation with retry logic
 - [pool.go](pool.go) - Connection pooling implementation
 - [request_errors.go](request_errors.go) - Matchers for the client's errors (`IsRequestConfigError`,
-  `IsEndpointConfigError` and `IsUserinfoError` on `*kuma.RequestConfigError`; `IsRefusedRedirect`,
-  `IsHTTPSUpgradeRedirect`, `IsAuthSchemeProbeError`, `IsPermanentProbeError` on its message text,
-  `IsTLSConfigError`) and `RedactURL`
+  `IsEndpointConfigError`, `IsUserinfoError` and `IsTLSConfigError` on `*kuma.RequestConfigError`;
+  `IsRefusedRedirect` and `IsHTTPSUpgradeRedirect` on `*kuma.RedirectError`; `IsAuthSchemeProbeError`
+  and `IsPermanentProbeError` on `*kuma.ProbeError`, never on message text) and `RedactURL`
 - [tls.go](tls.go) - `ValidateCACertificate` (`ErrInvalidCACertificate`: every PEM block must be a
   certificate that parses), the `tls.Config` built from `CACertificate` (system pool plus the bundle; a
   system pool that does not load is an error), `IsCertificateVerificationError`, the CA digest of the
@@ -210,11 +210,12 @@ if err != nil {
   attempt: retrying them only burns attempts against the server's login rate limit. So are a rejected
   header, API key, User-Agent, base URL or certificate fingerprint (`IsRequestConfigError`, any
   `*kuma.RequestConfigError`) and
-  a refused cross-origin redirect (`IsRefusedRedirect`, matched on the client's message text).
+  a refused cross-origin redirect (`IsRefusedRedirect`, any `*kuma.RedirectError`).
   `client_real_errors_test.go` pins that against the real `kuma.New`. An auth scheme probe error
   (`IsAuthSchemeProbeError`) with a 4xx status is permanent too (`IsPermanentProbeError`, a proxy
   refusing the request), except 408, 425 and 429 (a gateway asking to try again later); those, a
-  5xx and a redirect within the origin are retried, because they may pass
+  5xx and a redirect within the origin (`Redirected`, or `Err` for one that cannot be followed, such
+  as a loop) are retried, because they may pass
 - Except a refused one-time code (`ErrInvalidTOTPCode`) from an attempt of at most
   `totpReplayAttemptTimeout` (35s): the client only waits out the 2.x replay guard (a code the server
   has already accepted) within an attempt that can cover the wait, and reports a refusal it could not

@@ -226,6 +226,15 @@ func TestAuthSchemeProbeError_RealClient(t *testing.T) {
 			},
 			wantAttempts: 2,
 		},
+		{
+			// A ProbeError with Err set, whose message names neither a status
+			// nor the URL it was redirected to.
+			name: "redirect loop within the origin",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, r.URL.Path, http.StatusFound)
+			},
+			wantAttempts: 2,
+		},
 	}
 
 	for _, tc := range tests {
@@ -256,26 +265,31 @@ func TestAuthSchemeProbeError_RealClient(t *testing.T) {
 	}
 }
 
-// TestRequestErrorMatchers pins the matchers on the client's message texts,
-// copied from go-uptime-kuma-client v0.7.6, and IsUserinfoError on its typed
-// error.
+// TestRequestErrorMatchers pins the matchers on the client's typed errors,
+// wrapped the way the client and the retry loop wrap them, and checks that
+// the message text alone no longer matches.
 func TestRequestErrorMatchers(t *testing.T) {
 	t.Parallel()
 
 	userinfoErr := &kuma.RequestConfigError{Option: kuma.RequestConfigUserinfo}
-
-	const (
-		httpsUpgrade = `Get "http://kuma/api/auth/ok": redirect from http://kuma/api/auth/ok to ` +
-			"https://kuma/api/auth/ok upgrades to https; use https://kuma as the base URL"
-		crossOrigin = `Get "http://a/api/auth/ok": redirect from http://a/api/auth/ok to http://b/login ` +
-			"leaves the server's origin; connect to the server on http://b"
-		probeRedirect = "connect to server: detect auth scheme: GET http://kuma/api/auth/ok was redirected to " +
-			"http://kuma/sign-in, which neither Uptime Kuma 2.x nor 3.x does; an access proxy in front of the " +
-			"server may be redirecting to its sign-in (check WithHeaders), or pin the scheme with WithAuthScheme"
-		probeStatus = "connect to server: detect auth scheme: GET http://kuma/api/auth/ok answered status %d " +
-			`with Content-Type "text/html", which is neither Uptime Kuma 2.x nor 3.x; an access proxy in front ` +
-			"of the server may be rejecting the request (check WithHeaders), or pin the scheme with WithAuthScheme"
-	)
+	httpsUpgrade := &kuma.RedirectError{
+		From: "http://kuma/api/auth/ok", To: "https://kuma/api/auth/ok", HTTPSUpgrade: true,
+	}
+	crossOrigin := &kuma.RedirectError{From: "http://a/api/auth/ok", To: "http://b/login"}
+	probeRedirect := &kuma.ProbeError{
+		URL: "http://kuma/api/auth/ok", FinalURL: "http://kuma/sign-in", Redirected: true,
+		StatusCode: http.StatusUnauthorized, ContentType: "text/html",
+	}
+	probeLoop := &kuma.ProbeError{
+		URL: "http://kuma/api/auth/ok", FinalURL: "http://kuma/api/auth/ok",
+		StatusCode: http.StatusFound, Err: errors.New("stopped after 10 redirects"),
+	}
+	probeStatus := func(status int) error {
+		return fmt.Errorf("connect to server: %w", &kuma.ProbeError{
+			URL: "http://kuma/api/auth/ok", FinalURL: "http://kuma/api/auth/ok",
+			StatusCode: status, ContentType: "text/html",
+		})
+	}
 
 	tests := []struct {
 		name                                             string
@@ -286,18 +300,23 @@ func TestRequestErrorMatchers(t *testing.T) {
 		{name: "unrelated", err: errors.New("dial tcp: connection refused")},
 		{name: "userinfo", err: userinfoErr, userinfo: true},
 		{name: "userinfo wrapped", err: fmt.Errorf("login failed: %w", userinfoErr), userinfo: true},
-		{name: "https upgrade", err: errors.New(httpsUpgrade), https: true, redirect: true},
-		{name: "cross origin", err: errors.New(crossOrigin), redirect: true},
-		{name: "probe redirect", err: errors.New(probeRedirect), probe: true},
-		{name: "probe 401", err: fmt.Errorf(probeStatus, 401), probe: true, probePermanent: true},
-		{name: "probe 403", err: fmt.Errorf(probeStatus, 403), probe: true, probePermanent: true},
-		{name: "probe 404", err: fmt.Errorf(probeStatus, 404), probe: true, probePermanent: true},
+		{name: "https upgrade", err: fmt.Errorf("get: %w", httpsUpgrade), https: true, redirect: true},
+		{name: "cross origin", err: fmt.Errorf("get: %w", crossOrigin), redirect: true},
+		// The text of a typed error without the type is no longer matched.
+		{name: "https upgrade text only", err: errors.New(httpsUpgrade.Error())},
+		{name: "cross origin text only", err: errors.New(crossOrigin.Error())},
+		{name: "probe text only", err: errors.New(probeStatus(http.StatusForbidden).Error())},
+		{name: "probe redirect", err: fmt.Errorf("connect to server: %w", probeRedirect), probe: true},
+		{name: "probe redirect loop", err: fmt.Errorf("connect to server: %w", probeLoop), probe: true},
+		{name: "probe 401", err: probeStatus(401), probe: true, probePermanent: true},
+		{name: "probe 403", err: probeStatus(403), probe: true, probePermanent: true},
+		{name: "probe 404", err: probeStatus(404), probe: true, probePermanent: true},
 		// A gateway's "try again later" answers may pass.
-		{name: "probe 408", err: fmt.Errorf(probeStatus, 408), probe: true},
-		{name: "probe 425", err: fmt.Errorf(probeStatus, 425), probe: true},
-		{name: "probe 429", err: fmt.Errorf(probeStatus, 429), probe: true},
-		{name: "probe 500", err: fmt.Errorf(probeStatus, 500), probe: true},
-		{name: "probe 503", err: fmt.Errorf(probeStatus, 503), probe: true},
+		{name: "probe 408", err: probeStatus(408), probe: true},
+		{name: "probe 425", err: probeStatus(425), probe: true},
+		{name: "probe 429", err: probeStatus(429), probe: true},
+		{name: "probe 500", err: probeStatus(500), probe: true},
+		{name: "probe 503", err: probeStatus(503), probe: true},
 		{name: "probe transport error", err: errors.New("connect to server: detect auth scheme: dial tcp: refused")},
 	}
 

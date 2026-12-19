@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -274,8 +275,8 @@ func TestConnectionError(t *testing.T) {
 		},
 		{
 			name: "redirect to https",
-			err: errors.New(`create pooled connection: login failed: Get "http://kuma.example.com/api/entry-page": ` +
-				"redirect from http://kuma.example.com/api/entry-page to https://kuma.example.com/api/entry-page " +
+			err: redirectErr(true, `create pooled connection: login failed: Get "http://kuma.example.com/api/entry-page": `+
+				"redirect from http://kuma.example.com/api/entry-page to https://kuma.example.com/api/entry-page "+
 				"upgrades to https; use https://kuma.example.com as the base URL"),
 			wantSummary: "Uptime Kuma redirected to https",
 			wantDetail:  []string{"use https://kuma.example.com as the base URL", "to the https URL", "into GET"},
@@ -283,15 +284,15 @@ func TestConnectionError(t *testing.T) {
 		},
 		{
 			name:        "redirect to another host with headers",
-			err:         errors.New(crossOriginRedirect),
+			err:         redirectErr(false, crossOriginRedirectMessage),
 			secrets:     withRequestSecrets,
 			wantSummary: "Uptime Kuma redirected to another origin",
 			wantDetail:  []string{"cloudflareaccess.com", "service token in `headers`", "Otherwise set `endpoint`"},
 		},
 		{
 			name: "redirect to another host without headers",
-			err: errors.New(`Get "https://kuma.example.com/api/entry-page": redirect from ` +
-				"https://kuma.example.com/api/entry-page to https://status.example.com/api/entry-page leaves " +
+			err: redirectErr(false, `Get "https://kuma.example.com/api/entry-page": redirect from `+
+				"https://kuma.example.com/api/entry-page to https://status.example.com/api/entry-page leaves "+
 				"the server's origin; use https://status.example.com as the base URL"),
 			wantSummary: "Uptime Kuma redirected to another origin",
 			wantDetail:  []string{"into GET", "Set `endpoint`"},
@@ -299,10 +300,10 @@ func TestConnectionError(t *testing.T) {
 		},
 		{
 			name: "auth scheme probe answered by a proxy",
-			err: errors.New(`connect to server: detect auth scheme: GET http://kuma.example.com/api/auth/ok ` +
-				`answered status 403 with Content-Type "text/html", which is neither Uptime Kuma 2.x nor 3.x; ` +
-				"an access proxy in front of the server may be rejecting the request (check WithHeaders), or " +
-				"pin the scheme with WithAuthScheme"),
+			err: probeErr(http.StatusForbidden, `connect to server: detect auth scheme: GET `+
+				`http://kuma.example.com/api/auth/ok answered status 403 with Content-Type "text/html", which is `+
+				"neither Uptime Kuma 2.x nor 3.x; an access proxy in front of the server may be rejecting the "+
+				"request (check WithHeaders), or pin the scheme with WithAuthScheme"),
 			wantSummary: "Unexpected answer to the auth scheme detection",
 			wantDetail:  []string{"`auth_scheme = \"socket\"`", "up to 0.6.0", "`headers`"},
 			notDetail:   []string{"service token"},
@@ -337,28 +338,41 @@ func TestConnectionError(t *testing.T) {
 	}
 }
 
-// crossOriginRedirect is the error the client refuses a redirect to another
-// host with.
-const crossOriginRedirect = `create pooled connection: login failed: Get "https://kuma.example.com/api/entry-page": ` +
+// crossOriginRedirectMessage is the message the client refuses a redirect to
+// another host with.
+const crossOriginRedirectMessage = `create pooled connection: login failed: Get "https://kuma.example.com/api/entry-page": ` +
 	"redirect from https://kuma.example.com/api/entry-page to https://team.cloudflareaccess.com/login " +
 	"leaves the server's origin; connect to the server on https://team.cloudflareaccess.com"
 
-// requestConfigTestError stands in for a *kuma.RequestConfigError with the
-// given message, whose field is not exported: errors.As finds the typed error
-// it wraps, and Error returns the message.
-type requestConfigTestError struct {
-	cause   *kuma.RequestConfigError
+// clientTestError stands in for a typed client error with the given message,
+// for the client errors whose message is built from fields that are not
+// exported: errors.Is and errors.As find the typed error it wraps, and Error
+// returns the message.
+type clientTestError struct {
+	cause   error
 	message string
 }
 
-func (e requestConfigTestError) Error() string { return e.message }
+func (e clientTestError) Error() string { return e.message }
 
-func (e requestConfigTestError) Unwrap() error { return e.cause }
+func (e clientTestError) Unwrap() error { return e.cause }
 
 // requestConfigErr returns a request configuration error about option with
-// the given message, see requestConfigTestError.
+// the given message, see clientTestError.
 func requestConfigErr(option kuma.RequestConfigOption, message string) error {
-	return requestConfigTestError{cause: &kuma.RequestConfigError{Option: option}, message: message}
+	return clientTestError{cause: &kuma.RequestConfigError{Option: option}, message: message}
+}
+
+// redirectErr returns a refused redirect with the given message, see
+// clientTestError.
+func redirectErr(httpsUpgrade bool, message string) error {
+	return clientTestError{cause: &kuma.RedirectError{HTTPSUpgrade: httpsUpgrade}, message: message}
+}
+
+// probeErr returns an auth scheme probe error with the given status and
+// message, see clientTestError.
+func probeErr(status int, message string) error {
+	return clientTestError{cause: &kuma.ProbeError{StatusCode: status}, message: message}
 }
 
 // TestConnectionError_RedactsEndpoint pins that the password of an endpoint
@@ -371,7 +385,7 @@ func TestConnectionError_RedactsEndpoint(t *testing.T) {
 		kuma.ErrInvalidCredentials,
 		requestConfigErr(kuma.RequestConfigUserinfo,
 			"base url: userinfo (user:password@) sets an Authorization header of its own"),
-		errors.New(crossOriginRedirect),
+		redirectErr(false, crossOriginRedirectMessage),
 	} {
 		summary, detail := connectionError("https://admin:s3cr3t@kuma.example.com", err, withRequestSecrets)
 		if strings.Contains(summary+detail, "s3cr3t") {
