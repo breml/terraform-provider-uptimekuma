@@ -550,7 +550,8 @@ sends the value returned by `applyExistingOnUpdate(ctx, req, &resp.Diagnostics)`
 the plan changes it from `false` to `true`. Sending the planned value on every Update would attach
 the notification to every monitor again on any unrelated change. Because an import starts at
 `false`, the first apply of a configuration with `true` after an import attaches the notification
-to all monitors. New notification resources do the same.
+to all monitors. New notification resources do the same, and so does `uptimekuma_proxy`, whose
+`apply_existing` sets the proxy on every monitor (`TestAccProxyResourceApplyExisting`).
 
 **Helper Function**: `withNotificationBaseAttributes(attrs map[string]schema.Attribute)` ([resource_notification_base.go](resource_notification_base.go))
 
@@ -980,10 +981,10 @@ resource with `<name>_wo`, checks that state holds neither the secret nor `<name
 changed write-only value alone plans nothing, and that a version bump sends it, reading the
 secret back from Uptime Kuma with `notificationSecrets()` or `monitorSecrets()`. It ends by
 importing the resource and checking that every secret holds the server's value, except those
-named in `importOmits` (Read never refreshes them); set `noImport` for a resource without
-import support. Use `writeOnlyAttrLines()` for the HCL; `writeOnlyTestSecret()` gives an
-attribute named `*url` a URL value, so URL validators pass. A notification adds an entry to the
-table test in [write_only_notifications_test.go](write_only_notifications_test.go), which runs
+named in `importOmits` (Read never refreshes them). Use `writeOnlyAttrLines()` for the HCL;
+`writeOnlyTestSecret()` gives an attribute named `*url` a URL value, so URL validators pass. A
+notification adds an entry to the table test in
+[write_only_notifications_test.go](write_only_notifications_test.go), which runs
 `testAccNotificationWriteOnly()`; monitors use `testAccMonitorWriteOnly()` in
 [write_only_monitors_test.go](write_only_monitors_test.go). The full set of transitions and the
 validators are covered once, in `TestAccNotificationSMTPResourcePasswordWO`. Every write-only test needs

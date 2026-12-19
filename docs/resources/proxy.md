@@ -89,7 +89,7 @@ resource "uptimekuma_proxy" "write_only" {
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `active` (Boolean) Enable or disable the proxy
-- `apply_existing` (Boolean) Apply proxy to all existing monitors on creation
+- `apply_existing` (Boolean) Set this proxy on all existing monitors. This is a one-time action: it runs when the proxy is created with `true`, or when the value changes from `false` to `true`. Other updates do not set it again, so monitors you move to another proxy afterwards keep it. Uptime Kuma does not store the value, so the provider does not refresh it from the server; the value in state is the one last applied. An imported proxy starts with `false`, so the first apply of a configuration with `true` after an import sets it on all monitors.
 - `auth` (Boolean) Whether proxy authentication is required
 - `default` (Boolean) Set as the default proxy
 - `password` (String, Sensitive) Password for proxy authentication. Stored in state; use `password_wo` to keep it out of state.
@@ -100,3 +100,15 @@ resource "uptimekuma_proxy" "write_only" {
 ### Read-Only
 
 - `id` (Number) Proxy identifier
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import a proxy by its ID. The password is not imported, so the next apply
+# sets it from the configuration.
+terraform import uptimekuma_proxy.example 1
+```

@@ -47,10 +47,6 @@ type writeOnlyTestCase struct {
 	// importOmits are the attributes of attrs whose Read never refreshes the secret, so an
 	// import leaves them unset rather than storing the server's value.
 	importOmits []string
-
-	// noImport marks a resource without import support, such as uptimekuma_proxy, which skips
-	// the import step.
-	noImport bool
 }
 
 // writeOnlyTestSecret derives a distinct secret per attribute, so that a resource sending one
@@ -89,7 +85,7 @@ func testAccWriteOnlyTestCase(t *testing.T, tc writeOnlyTestCase) resource.TestC
 		return checks
 	}
 
-	testCase := resource.TestCase{
+	return resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		TerraformVersionChecks: []tfversion.TerraformVersionCheck{
@@ -121,18 +117,13 @@ func testAccWriteOnlyTestCase(t *testing.T, tc writeOnlyTestCase) resource.TestC
 				ConfigStateChecks: append(absentFromState("2"), storedSecretsAbsent(tc)...),
 				Check:             testAccCheckServerSecrets(t, kumaClient, tc, "second"),
 			},
+			{
+				ResourceName:     tc.addr,
+				ImportState:      true,
+				ImportStateCheck: testAccCheckImportedSecrets(tc, "second"),
+			},
 		},
 	}
-
-	if !tc.noImport {
-		testCase.Steps = append(testCase.Steps, resource.TestStep{
-			ResourceName:     tc.addr,
-			ImportState:      true,
-			ImportStateCheck: testAccCheckImportedSecrets(tc, "second"),
-		})
-	}
-
-	return testCase
 }
 
 // testAccCheckImportedSecrets asserts the state an import produces: every secret attribute

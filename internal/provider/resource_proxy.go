@@ -2,9 +2,12 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -17,7 +20,18 @@ import (
 	"github.com/breml/go-uptime-kuma-client/proxy"
 )
 
-var _ resource.Resource = &ProxyResource{}
+var (
+	_ resource.Resource                = &ProxyResource{}
+	_ resource.ResourceWithImportState = &ProxyResource{}
+)
+
+// proxyApplyExistingDescription documents the apply_existing attribute of the proxy resource.
+const proxyApplyExistingDescription = "Set this proxy on all existing monitors. This is a one-time action: it " +
+	"runs when the proxy is created with `true`, or when the value changes from `false` to `true`. Other " +
+	"updates do not set it again, so monitors you move to another proxy afterwards keep it. Uptime Kuma does " +
+	"not store the value, so the provider does not refresh it from the server; the value in state is the one " +
+	"last applied. An imported proxy starts with `false`, so the first apply of a configuration with `true` " +
+	"after an import sets it on all monitors."
 
 // NewProxyResource returns a new instance of the proxy resource.
 func NewProxyResource() resource.Resource {
@@ -111,7 +125,7 @@ func (*ProxyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Apply proxy to all existing monitors on creation",
+				MarkdownDescription: proxyApplyExistingDescription,
 			},
 		},
 	}
@@ -209,7 +223,9 @@ func (r *ProxyResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	data.Auth = types.BoolValue(p.Auth)
 	data.Active = types.BoolValue(p.Active)
 	data.Default = types.BoolValue(p.Default)
-	// apply_existing is not returned by the API, so we preserve the state value
+	// apply_existing is not returned by the API, so we preserve the state value; an import
+	// has none and starts at the schema default false.
+	data.ApplyExisting = applyExistingFromState(data.ApplyExisting)
 	// password is not set from API response to avoid storing plaintext password in state
 	// password is preserved from Terraform state
 
@@ -236,14 +252,16 @@ func (r *ProxyResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	// Build configuration from plan.
 	p := proxy.Config{
-		ID:            data.ID.ValueInt64(),
-		Protocol:      data.Protocol.ValueString(),
-		Host:          data.Host.ValueString(),
-		Port:          int(data.Port.ValueInt64()),
-		Auth:          data.Auth.ValueBool(),
-		Active:        data.Active.ValueBool(),
-		Default:       data.Default.ValueBool(),
-		ApplyExisting: data.ApplyExisting.ValueBool(),
+		ID:       data.ID.ValueInt64(),
+		Protocol: data.Protocol.ValueString(),
+		Host:     data.Host.ValueString(),
+		Port:     int(data.Port.ValueInt64()),
+		Auth:     data.Auth.ValueBool(),
+		Active:   data.Active.ValueBool(),
+		Default:  data.Default.ValueBool(),
+		// Uptime Kuma points every monitor at the proxy each time it is saved
+		// with applyExisting true, so only a false to true change sends it.
+		ApplyExisting: applyExistingOnUpdate(ctx, req, &resp.Diagnostics),
 	}
 
 	password := writeOnlyOrPlan(ctx, req.Config, "password", data.Password, &resp.Diagnostics)
@@ -287,4 +305,24 @@ func (r *ProxyResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 	err := r.client.DeleteProxy(ctx, data.ID.ValueInt64())
 	deletedWithoutEvent(&resp.Diagnostics, err, "failed to delete proxy")
+}
+
+// ImportState imports an existing proxy by ID. Read does not refresh the password, so an
+// imported proxy with authentication has no password in state until the next apply sets it.
+func (*ProxyResource) ImportState(
+	ctx context.Context,
+	req resource.ImportStateRequest,
+	resp *resource.ImportStateResponse,
+) {
+	id, err := strconv.ParseInt(req.ID, 10, 64)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Invalid Import ID",
+			fmt.Sprintf("Import ID must be a valid integer, got: %s", req.ID),
+		)
+
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }

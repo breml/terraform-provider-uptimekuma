@@ -145,13 +145,13 @@ func applyExistingFromState(state types.Bool) types.Bool {
 }
 
 // applyExistingOnUpdate returns the applyExisting value to send on a
-// notification Update.
+// notification or proxy Update.
 //
-// Uptime Kuma attaches the notification to every monitor each time it is saved
-// with applyExisting true. Sending the planned value on every Update would
-// therefore attach it again on any unrelated change, undoing monitors detached
-// on purpose. The flag is only sent as true when the plan changes it from false
-// to true.
+// Uptime Kuma attaches the notification or proxy to every monitor each time it
+// is saved with applyExisting true. Sending the planned value on every Update
+// would therefore attach it again on any unrelated change, undoing monitors
+// detached on purpose. The flag is only sent as true when the plan changes it
+// from false to true.
 //
 // apply_existing is Optional and Computed with a static default, so the planned
 // value is always known here. An unknown would read as false and skip the
