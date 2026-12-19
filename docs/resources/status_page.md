@@ -23,7 +23,6 @@ resource "uptimekuma_status_page" "example" {
   slug        = "example-status"
   title       = "Example Status Page"
   description = "Status page for our services"
-  published   = true
   show_tags   = true
   theme       = "light"
 
@@ -63,7 +62,7 @@ resource "uptimekuma_status_page" "example" {
 - `google_analytics_id` (String, Deprecated) Google Analytics tracking ID
 - `icon` (String) Icon for the status page. Accepts a PNG data URI (`data:image/png;base64,...`) or a URL/path (max 255 characters). When a data URI is provided, Uptime Kuma converts it to a file on disk.
 - `public_group_list` (Attributes List) Monitor grouping configuration (see [below for nested schema](#nestedatt--public_group_list))
-- `published` (Boolean) Whether page is publicly visible
+- `published` (Boolean, Deprecated) Whether the status page is publicly visible. Uptime Kuma does not store this setting and serves every status page publicly, so the value is read from the server and is `true` for every page created by Uptime Kuma. Setting it to `false` is rejected.
 - `show_certificate_expiry` (Boolean) Show certificate expiry dates
 - `show_powered_by` (Boolean) Display 'Powered by Uptime Kuma'
 - `show_tags` (Boolean) Show monitor tags on status page
