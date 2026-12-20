@@ -34,8 +34,16 @@ tasks:
 
   test:
     desc: "Run tests"
+    vars:
+      RACE:
+        sh: |
+          if [ "$(uname -sm)" = "Linux aarch64" ] && ! grep -q '^ffff.*\[stack\]' /proc/self/maps; then
+            echo "WARNING: race detector needs a 48-bit address space, running without -race" >&2
+          else
+            echo "-race"
+          fi
     cmds:
-      - go test -v -race -shuffle=on -cover -timeout=120s -parallel=10 ./...
+      - go test -v {{.RACE}} -shuffle=on -cover -timeout=120s -parallel=10 ./...
 
   testacc:
     desc: "Run acceptance tests"
