@@ -2,10 +2,14 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -56,6 +60,91 @@ func kumaContainerEnv() []string {
 	return []string{"UPTIME_KUMA_DISABLE_LEAK_PWD_CHECK=1"}
 }
 
+// kumaOwnerLabel is the label that marks an Uptime Kuma test container with
+// the test process that owns it, as "<hostname>:<pid>".
+const kumaOwnerLabel = "terraform-provider-uptimekuma.acctest-owner"
+
+// kumaOwner returns the value of kumaOwnerLabel for the current process.
+func kumaOwner() string {
+	host, err := os.Hostname()
+	if err != nil {
+		host = "unknown"
+	}
+
+	return host + ":" + strconv.Itoa(os.Getpid())
+}
+
+// kumaOwnerIsGone reports whether owner, a value of kumaOwnerLabel, names a
+// process on this host that no longer runs. The deferred purge in runTests
+// cannot run when the process dies without unwinding: the Terraform helper of
+// terraform-plugin-testing calls os.Exit if it cannot find or download
+// Terraform, and go test panics on a timeout. Such a container outlives its
+// owner and is removed by the next run. Anything that cannot be told for sure,
+// such as another host or an unparsable label, is not gone.
+func kumaOwnerIsGone(owner string) bool {
+	if runtime.GOOS == "windows" {
+		return false // No signal 0 to probe a process with.
+	}
+
+	host, pidText, ok := strings.Cut(owner, ":")
+	if !ok {
+		return false
+	}
+
+	ownHost, err := os.Hostname()
+	if err != nil || host != ownHost {
+		return false
+	}
+
+	pid, err := strconv.Atoi(pidText)
+	if err != nil || pid <= 0 {
+		return false
+	}
+
+	process, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+
+	err = process.Signal(syscall.Signal(0))
+
+	return err != nil && !errors.Is(err, syscall.EPERM)
+}
+
+// removeStaleKumaContainers removes the test containers whose owning process
+// is gone, see kumaOwnerIsGone. It only logs what goes wrong, because a stale
+// container does not stop the tests.
+func removeStaleKumaContainers(pool *dockertest.Pool) {
+	containers, err := pool.Client.ListContainers(docker.ListContainersOptions{
+		All:     true,
+		Filters: map[string][]string{"label": {kumaOwnerLabel}},
+	})
+	if err != nil {
+		log.Printf("Warning: could not list stale test containers: %v", err)
+
+		return
+	}
+
+	for _, stale := range containers {
+		if !kumaOwnerIsGone(stale.Labels[kumaOwnerLabel]) {
+			continue
+		}
+
+		err = pool.Client.RemoveContainer(docker.RemoveContainerOptions{
+			ID:            stale.ID,
+			Force:         true,
+			RemoveVolumes: true,
+		})
+		if err != nil {
+			log.Printf("Warning: could not remove stale test container %.12s: %v", stale.ID, err)
+
+			continue
+		}
+
+		log.Printf("Removed stale test container %.12s of the dead process %s", stale.ID, stale.Labels[kumaOwnerLabel])
+	}
+}
+
 var endpoint string //nolint:gochecknoglobals // OK in tests.
 
 // outOfBandClient is a dedicated kuma client for out-of-band operations in
@@ -75,10 +164,13 @@ var kumaContainer *dockertest.Resource //nolint:gochecknoglobals // OK in tests.
 func startKumaContainer(pool *dockertest.Pool) (*dockertest.Resource, error) {
 	repository, tag := kumaImage()
 
+	removeStaleKumaContainers(pool)
+
 	container, err := pool.RunWithOptions(&dockertest.RunOptions{
 		Repository: repository,
 		Tag:        tag,
 		Env:        kumaContainerEnv(),
+		Labels:     map[string]string{kumaOwnerLabel: kumaOwner()},
 	}, func(config *docker.HostConfig) {
 		// set AutoRemove to true so that stopped container goes away by itself
 		config.AutoRemove = true
