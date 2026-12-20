@@ -49,7 +49,7 @@ resource "uptimekuma_monitor_grpc_keyword" "example" {
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `invert_keyword` (Boolean) Invert keyword match logic. When false (default), finding the keyword means UP and not finding it means DOWN. When true, finding the keyword means DOWN and not finding it means UP.
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `resend_interval` (Number) Resend interval in seconds
 - `retry_interval` (Number) Retry interval in seconds. Minimum 20, and like `interval` it has no upper bound since Uptime Kuma 2.5.0.

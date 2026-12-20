@@ -214,7 +214,7 @@ func (r *MonitorSystemServiceResource) Read(
 	}
 
 	if len(systemServiceMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, systemServiceMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, systemServiceMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -222,7 +222,7 @@ func (r *MonitorSystemServiceResource) Read(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, systemServiceMonitor.Tags, data.Tags, &resp.Diagnostics)

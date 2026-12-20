@@ -247,7 +247,7 @@ func (r *MonitorRabbitMQResource) Read(
 	}
 
 	if len(rabbitMQMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, rabbitMQMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, rabbitMQMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -255,7 +255,7 @@ func (r *MonitorRabbitMQResource) Read(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, rabbitMQMonitor.Tags, data.Tags, &resp.Diagnostics)

@@ -282,13 +282,13 @@ func populateOptionalFieldsForHTTP(
 		m.AcceptedStatusCodes = statusCodes
 	}
 
-	// Convert notification IDs list if present.
+	// Convert notification IDs if present.
 	if len(httpMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, httpMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, httpMonitor.NotificationIDs)
 		diags.Append(d...)
 		m.NotificationIDs = notificationIDs
 	} else {
-		m.NotificationIDs = types.ListNull(types.Int64Type)
+		m.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 }
 

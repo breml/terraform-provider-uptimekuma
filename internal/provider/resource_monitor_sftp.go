@@ -576,7 +576,7 @@ func populateSFTPOptionalFields(
 	}
 
 	if len(sftpMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, sftpMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, sftpMonitor.NotificationIDs)
 		diags.Append(d...)
 
 		if diags.HasError() {
@@ -585,7 +585,7 @@ func populateSFTPOptionalFields(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, sftpMonitor.Tags, data.Tags, diags)

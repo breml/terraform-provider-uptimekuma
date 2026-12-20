@@ -77,7 +77,7 @@ func TestBuildManualMonitorStatus(t *testing.T) {
 					Description:     types.StringNull(),
 					Parent:          types.Int64Null(),
 					Interval:        types.Int64Value(120),
-					NotificationIDs: types.ListNull(types.Int64Type),
+					NotificationIDs: types.SetNull(types.Int64Type),
 				},
 				ManualStatus: tc.status,
 			}
@@ -123,7 +123,7 @@ func TestBuildManualMonitorInvalidStatus(t *testing.T) {
 					Name:            types.StringValue("manual"),
 					Description:     types.StringNull(),
 					Parent:          types.Int64Null(),
-					NotificationIDs: types.ListNull(types.Int64Type),
+					NotificationIDs: types.SetNull(types.Int64Type),
 				},
 				ManualStatus: status,
 			}

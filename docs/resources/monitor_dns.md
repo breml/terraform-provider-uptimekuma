@@ -45,7 +45,7 @@ resource "uptimekuma_monitor_dns" "example" {
 - `domain_expiry_notification` (Boolean) Enable domain (WHOIS) expiry notification, independent of TLS certificate expiry notification (`expiry_notification`)
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `port` (Number) DNS resolver port
 - `resend_interval` (Number) Resend interval in seconds

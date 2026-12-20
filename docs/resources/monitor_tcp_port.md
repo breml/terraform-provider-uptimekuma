@@ -43,7 +43,7 @@ resource "uptimekuma_monitor_tcp_port" "example" {
 - `expiry_notification` (Boolean, Deprecated) **Deprecated**: ignored by Uptime Kuma 2.5.8 and later, which removed TLS from the TCP Port monitor. For a certificate expiry notification on an HTTPS service use `uptimekuma_monitor_http` with an `https://` URL and `expiry_notification = true`. On Uptime Kuma 2.1.0 to 2.5.7, enables the TLS check and certificate expiry notification while `smtp_security` is `secure` or `starttls`, or while the "expected TLS alert" option set in the web UI is in use.
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `resend_interval` (Number) Resend interval in seconds
 - `retry_interval` (Number) Retry interval in seconds. Minimum 20, and like `interval` it has no upper bound since Uptime Kuma 2.5.0.

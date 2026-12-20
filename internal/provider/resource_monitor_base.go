@@ -40,7 +40,7 @@ type MonitorBaseModel struct {
 	MaxRetries      types.Int64  `tfsdk:"max_retries"`      // Maximum number of retries before marking down.
 	UpsideDown      types.Bool   `tfsdk:"upside_down"`      // Invert status logic (down=up, up=down).
 	Active          types.Bool   `tfsdk:"active"`           // Whether the monitor is actively checking.
-	NotificationIDs types.List   `tfsdk:"notification_ids"` // List of notification channel IDs.
+	NotificationIDs types.Set    `tfsdk:"notification_ids"` // Set of notification channel IDs.
 	Tags            types.Set    `tfsdk:"tags"`             // Set of tags for organization.
 }
 
@@ -113,8 +113,8 @@ func withMonitorBaseAttributes(attrs map[string]schema.Attribute) map[string]sch
 		Computed:            true,
 		Default:             booldefault.StaticBool(true),
 	}
-	attrs["notification_ids"] = schema.ListAttribute{
-		MarkdownDescription: "List of notification IDs",
+	attrs["notification_ids"] = schema.SetAttribute{
+		MarkdownDescription: "Set of notification IDs",
 		ElementType:         types.Int64Type,
 		Optional:            true,
 	}

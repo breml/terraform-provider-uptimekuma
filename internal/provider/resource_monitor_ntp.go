@@ -407,7 +407,7 @@ func populateNTPOptionalFields(
 	}
 
 	if len(ntpMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, ntpMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, ntpMonitor.NotificationIDs)
 		diags.Append(d...)
 
 		if diags.HasError() {
@@ -416,7 +416,7 @@ func populateNTPOptionalFields(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, ntpMonitor.Tags, data.Tags, diags)

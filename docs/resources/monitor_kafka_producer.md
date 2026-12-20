@@ -99,7 +99,7 @@ resource "uptimekuma_monitor_kafka_producer" "write_only" {
 - `description` (String) Description
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `resend_interval` (Number) Resend interval in seconds
 - `retry_interval` (Number) Retry interval in seconds. Minimum 20, and like `interval` it has no upper bound since Uptime Kuma 2.5.0.

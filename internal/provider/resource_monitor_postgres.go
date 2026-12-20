@@ -231,7 +231,7 @@ func (r *MonitorPostgresResource) Read(ctx context.Context, req resource.ReadReq
 	}
 
 	if len(postgresMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, postgresMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, postgresMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -239,7 +239,7 @@ func (r *MonitorPostgresResource) Read(ctx context.Context, req resource.ReadReq
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Conditions = populateConditions(ctx, postgresMonitor.Conditions, &resp.Diagnostics)

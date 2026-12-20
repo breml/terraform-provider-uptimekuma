@@ -461,8 +461,8 @@ type MonitorBaseModel struct {
     MaxRetries      types.Int64  // Max retries before marking down (default: 3)
     UpsideDown      types.Bool   // Invert status logic (down=up, up=down) (default: false)
     Active          types.Bool   // Monitor actively checking (default: true)
-    NotificationIDs types.List   // List of notification channel IDs to alert
-    Tags            types.List   // List of tags (MonitorTagModel objects)
+    NotificationIDs types.Set    // Set of notification channel IDs to alert
+    Tags            types.Set    // Set of tags (MonitorTagModel objects)
 }
 ```
 
@@ -709,10 +709,11 @@ Iterates through tags and calls `client.AddMonitorTag(ctx, tagID, monitorID, val
 **Read Pattern**:
 
 ```go
-func handleMonitorTagsRead(ctx context.Context, monitorTags []tag.MonitorTag, diags *diag.Diagnostics) types.List
+func handleMonitorTagsRead(ctx context.Context, monitorTags []tag.MonitorTag, stateTags types.Set, diags *diag.Diagnostics) types.Set
 ```
 
-Converts API tag list to Terraform `types.List` of `MonitorTagModel`.
+Converts API tag list to Terraform `types.Set` of `MonitorTagModel`. When the API returns no tags, a
+null or unknown `stateTags` is returned as is, any other value becomes an empty set.
 
 ### Data Source Helpers
 

@@ -445,7 +445,7 @@ func (*MonitorGrpcKeywordResource) populateModelFromMonitor(
 	}
 
 	if len(grpcKeywordMonitor.NotificationIDs) > 0 {
-		notificationIDs, diagsLocal := types.ListValueFrom(ctx, types.Int64Type, grpcKeywordMonitor.NotificationIDs)
+		notificationIDs, diagsLocal := types.SetValueFrom(ctx, types.Int64Type, grpcKeywordMonitor.NotificationIDs)
 		diags.Append(diagsLocal...)
 		// Check for configuration errors.
 		if diags.HasError() {
@@ -454,7 +454,7 @@ func (*MonitorGrpcKeywordResource) populateModelFromMonitor(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, grpcKeywordMonitor.Tags, data.Tags, diags)

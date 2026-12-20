@@ -235,7 +235,7 @@ func (r *MonitorMySQLResource) Read(ctx context.Context, req resource.ReadReques
 	}
 
 	if len(mysqlMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, mysqlMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, mysqlMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -243,7 +243,7 @@ func (r *MonitorMySQLResource) Read(ctx context.Context, req resource.ReadReques
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Conditions = populateConditions(ctx, mysqlMonitor.Conditions, &resp.Diagnostics)

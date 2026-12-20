@@ -43,7 +43,7 @@ resource "uptimekuma_monitor_real_browser" "example" {
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `max_redirects` (Number) Maximum number of redirects to follow
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `proxy_id` (Number) Proxy ID
 - `remote_browser` (Number) Remote Browser ID (if using a remote browser for monitoring)

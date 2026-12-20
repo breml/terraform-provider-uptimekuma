@@ -88,7 +88,7 @@ resource "uptimekuma_monitor_ntp" "fractional_timeout" {
 - `description` (String) Description
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `ntp_root_dispersion_threshold` (Number) Root dispersion in milliseconds at which the monitor is considered down, at least 1. The check fails when the root dispersion is greater than or equal to this value. While unset, the check falls back to 500. `0` is rejected: the check treats 0 as unset and would silently apply the fallback, so leave the attribute unset to request it.
 - `ntp_stratum_threshold` (Number) Stratum at which the monitor is considered down, between 1 and 15 (the range the Uptime Kuma web UI allows). The check fails when the reported stratum is greater than or equal to this value, so a threshold of 5 already rejects stratum 5. Stratum 16 is down regardless of the threshold. While unset, the check falls back to 5.
 - `ntp_time_offset_threshold` (Number) Absolute time offset in milliseconds at which the monitor is considered down, at least 1. The check fails when the absolute offset is greater than or equal to this value. While unset, the check falls back to 1000. `0` is rejected: the check treats 0 as unset and would silently apply the fallback, so leave the attribute unset to request it.

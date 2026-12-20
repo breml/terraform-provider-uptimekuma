@@ -45,7 +45,7 @@ resource "uptimekuma_monitor_manual" "pending" {
 - `interval` (Number) Heartbeat interval in seconds. Minimum 20. Uptime Kuma 2.5.0 removed the former 24 day maximum, so no upper bound is enforced.
 - `manual_status` (String) Status the monitor reports, one of `up`, `down` or `pending`. While unset the monitor reports pending with the message `Manual monitoring - No status set`. Every update of the resource sends this value, so removing it resets the monitor to pending. Uptime Kuma stores the status but never returns it, so the provider keeps the configured value in state and cannot detect changes made outside Terraform. After an import it is null in state; if the configuration sets it, the next plan shows the change and the apply sends it.
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `resend_interval` (Number) Resend interval in seconds
 - `retry_interval` (Number) Retry interval in seconds. Minimum 20, and like `interval` it has no upper bound since Uptime Kuma 2.5.0.
