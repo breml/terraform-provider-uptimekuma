@@ -28,7 +28,7 @@ tasks:
   lint:
     desc: "Run linters"
     cmds:
-      - markdownlint-cli2 --fix --files '**/*.md' '!.scratch/**' '!.beads/**' '!docs/**'
+      - markdownlint-cli2 --fix '**/*.md' '!.scratch/**' '!.beads/**' '!docs/**'
       - bin/golangci-lint config verify
       - bin/golangci-lint run --fix ./...
 
@@ -57,6 +57,8 @@ tasks:
         task testacc PARALLEL=4         # lower the -parallel value (default 8)
         task testacc SHARD=1 SHARDS=4   # shard 1 of 4, as the CI matrix runs it
 
+      The Go test timeout is 900s for the whole suite and 300s for a shard.
+
       Shards are derived from the actual test list, so every test lands in
       exactly one shard and a newly added test can never fall through a gap.
       This holds as long as test names are unique across packages; the
@@ -67,6 +69,7 @@ tasks:
       PARALLEL: '{{.PARALLEL | default "8"}}'
       SHARD: '{{.SHARD | default "1"}}'
       SHARDS: '{{.SHARDS | default "1"}}'
+      TIMEOUT: '{{if eq (.SHARDS | default "1" | toString) "1"}}900s{{else}}300s{{end}}'
     cmds:
       - |
         set -euo pipefail
@@ -93,14 +96,14 @@ tasks:
           fi
           run="^($names)\$"
         fi
-        # The timeout stays below the 12-minute timeout-minutes on the "Run
+        # The shard timeout stays below the 12-minute timeout-minutes on the "Run
         # acceptance tests" step in .github/workflows/test.yml, which also
         # covers the shard discovery above, so that a hung run is killed by Go,
         # with the goroutine dump that says where it hung, rather than by
         # GitHub, which only reports an exit code. A shard normally finishes in
         # under two minutes, so 5 minutes is ample headroom while keeping the
         # cost of a hang well short of the CI budget.
-        go test -v -shuffle on -coverprofile coverage.out -timeout 300s \
+        go test -v -shuffle on -coverprofile coverage.out -timeout {{.TIMEOUT}} \
           -parallel {{.PARALLEL}} -run "$run" ./...
 
   testacc-cover-report:

@@ -264,8 +264,8 @@ Automatically runs on every commit:
 Automatically runs before pushing:
 
 1. **Check go mod tidy**: Ensures `go.mod` and `go.sum` are up to date
-2. **Check go generate**: Ensures generated code is current
-3. **Run all tests**: Executes `task test` to verify nothing is broken
+2. **Check go generate**: Ensures generated code is current (requires Terraform)
+3. **Run all tests**: Runs the unit and acceptance tests (requires Docker)
 
 **Setup**: Run `task install-githooks` once to enable these hooks.
 
