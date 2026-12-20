@@ -27,6 +27,12 @@ library.
 - Uptime Kuma instance with API access
 - [Docker](https://www.docker.com/) (for running integration tests)
 
+Development also needs these tools in `PATH`:
+
+- [Task](https://taskfile.dev/installation/), needed before `task install`, which builds the remaining tools into `bin/`
+- Terraform (for `task generate-docs`, and recommended for `task testacc`, which otherwise downloads it)
+- [markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) (for `task lint` and the pre-commit hook)
+
 ## Installation
 
 The provider is available on the
@@ -137,7 +143,7 @@ task build
 # Unit tests
 task test
 
-# Acceptance tests (requires Uptime Kuma instance)
+# Acceptance tests (starts an Uptime Kuma container with Docker)
 task testacc
 ```
 

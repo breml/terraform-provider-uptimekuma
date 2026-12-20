@@ -7,7 +7,7 @@
 - **Build**: `go build -v ./...` or `task build`
 - **Format**: `task fmt` - runs gofumpt, goimports, golines, and newline-after-block formatters
 - **Lint**: `golangci-lint run` or `task lint` - runs 80+ linters with strict configuration
-- **Test (unit)**: `task test` - runs with `-race`, shuffle and `-parallel=10`
+- **Test (unit)**: `task test` - runs with `-race` (skipped on 39-bit aarch64 kernels), shuffle and `-parallel=10`
 - **Test (single)**: `go test -v -timeout=120s ./internal/provider -run TestName`
 - **Test (acceptance)**: `task testacc` - starts an Uptime Kuma container via Docker and
   sets `TF_ACC=1` itself; `task testacc SHARD=1 SHARDS=4` runs one CI shard
@@ -283,11 +283,11 @@ The following criteria must be met before a task is considered done:
    - Use separate `_test` package for unit tests (exception: provider tests)
    - Tests should be clear and focused on specific behaviors
 4. **All tests pass**: Both `task test` and `task testacc` must pass
-   - Unit tests run with shuffle and race detection
+   - Unit tests run with shuffle and race detection (`-race` is skipped on 39-bit aarch64 kernels)
    - Acceptance tests require real Uptime Kuma instance
 5. **Documentation is updated**: Run `task generate-docs` if adding/modifying resources
    - Ensure examples are provided in `examples/` directory
    - Verify generated documentation in `docs/` is correct
 6. **Git hooks pass**: Pre-commit hooks must pass before committing
    - Run `task install-githooks` if not already set up
-   - Pre-push hooks will run tests automatically
+   - Pre-push hooks will run the unit and acceptance tests automatically (needs Docker)

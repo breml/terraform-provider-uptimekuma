@@ -18,7 +18,7 @@ pre-commit:
             run: bin/golangci-lint run --fix ./...
             stage_fixed: true
     - name: Lint markdown files
-      run: markdownlint-cli2 --fix --files '**/*.md' '!.scratch/**' '!.beads/**' '!docs/**'
+      run: markdownlint-cli2 --fix '**/*.md' '!.scratch/**' '!.beads/**' '!docs/**'
       stage_fixed: true
 
 pre-push:
