@@ -50,7 +50,7 @@ Plugin SDK). The provider enables managing Uptime Kuma resources via Terraform i
 3. Lint: `task lint` (auto-fixes many linting issues)
 4. Test: `task test` (ensure tests pass)
 5. Commit (pre-commit hook runs automatically)
-6. Push (pre-push hook runs tests automatically)
+6. Push (pre-push hook runs the unit and acceptance tests automatically)
 
 ## Architecture Overview
 
@@ -215,11 +215,11 @@ Before marking a task complete:
      acceptance test, see [internal/provider/CLAUDE.md § Write-only Secrets]
      (internal/provider/CLAUDE.md#write-only-secrets)
 4. **All tests pass**: Both `task test` and `task testacc` must pass
-   - Unit tests run with shuffle and race detection
+   - Unit tests run with shuffle and race detection (`-race` is skipped on 39-bit aarch64 kernels)
    - Acceptance tests require real Uptime Kuma instance
 5. **Documentation is updated**: Run `task generate-docs` if adding/modifying resources
    - Ensure examples are provided in `examples/` directory
    - Verify generated documentation in `docs/` is correct
 6. **Git hooks pass**: Pre-commit hooks must pass before committing
    - Run `task install-githooks` if not already set up
-   - Pre-push hooks will run tests automatically
+   - Pre-push hooks will run the unit and acceptance tests automatically (needs Docker)

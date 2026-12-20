@@ -61,43 +61,69 @@ func kumaContainerEnv() []string {
 }
 
 // kumaOwnerLabel is the label that marks an Uptime Kuma test container with
-// the test process that owns it, as "<hostname>:<pid>".
+// the test process that owns it, as "<hostname>:<pid>:<pid namespace>".
 const kumaOwnerLabel = "terraform-provider-uptimekuma.acctest-owner"
+
+// kumaPIDNamespace returns the inode of the PID namespace of the current
+// process, or "" where the system has none to tell (not Linux). A pid only
+// means something inside the namespace it belongs to.
+func kumaPIDNamespace() string {
+	link, err := os.Readlink("/proc/self/ns/pid")
+	if err != nil {
+		return ""
+	}
+
+	_, inode, ok := strings.Cut(strings.TrimSuffix(link, "]"), "[")
+	if !ok {
+		return ""
+	}
+
+	return inode
+}
 
 // kumaOwner returns the value of kumaOwnerLabel for the current process.
 func kumaOwner() string {
 	host, err := os.Hostname()
 	if err != nil {
+		log.Printf("Warning: no hostname, its test container is never removed as stale: %v", err)
+
 		host = "unknown"
 	}
 
-	return host + ":" + strconv.Itoa(os.Getpid())
+	return host + ":" + strconv.Itoa(os.Getpid()) + ":" + kumaPIDNamespace()
 }
 
 // kumaOwnerIsGone reports whether owner, a value of kumaOwnerLabel, names a
-// process on this host that no longer runs. The deferred purge in runTests
-// cannot run when the process dies without unwinding: the Terraform helper of
-// terraform-plugin-testing calls os.Exit if it cannot find or download
-// Terraform, and go test panics on a timeout. Such a container outlives its
-// owner and is removed by the next run. Anything that cannot be told for sure,
-// such as another host or an unparsable label, is not gone.
+// process on this host and in this PID namespace that no longer runs. The
+// deferred purge in runTests cannot run when the process dies without
+// unwinding: the Terraform helper of terraform-plugin-testing calls os.Exit if
+// it cannot find or download Terraform, and go test panics on a timeout. Such a
+// container outlives its owner and is removed by the next run. Anything that
+// cannot be told for sure is not gone: another host or PID namespace, an
+// unparsable label, or an error other than "no such process". A reused pid
+// keeps the container, which is the safe direction. Containers from before the
+// label carried the namespace are kept for good.
 func kumaOwnerIsGone(owner string) bool {
 	if runtime.GOOS == "windows" {
 		return false // No signal 0 to probe a process with.
 	}
 
-	host, pidText, ok := strings.Cut(owner, ":")
+	host, rest, ok := strings.Cut(owner, ":")
 	if !ok {
 		return false
 	}
 
+	pidText, namespace, _ := strings.Cut(rest, ":")
+
 	ownHost, err := os.Hostname()
-	if err != nil || host != ownHost {
+	if err != nil || host != ownHost || namespace != kumaPIDNamespace() {
 		return false
 	}
 
 	pid, err := strconv.Atoi(pidText)
 	if err != nil || pid <= 0 {
+		log.Printf("Warning: test container with the unusable owner %q is kept", owner)
+
 		return false
 	}
 
@@ -107,8 +133,17 @@ func kumaOwnerIsGone(owner string) bool {
 	}
 
 	err = process.Signal(syscall.Signal(0))
+	if err == nil || errors.Is(err, syscall.EPERM) {
+		return false
+	}
 
-	return err != nil && !errors.Is(err, syscall.EPERM)
+	if errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.ESRCH) {
+		return true
+	}
+
+	log.Printf("Warning: cannot tell if the owner %q of a test container runs, it is kept: %v", owner, err)
+
+	return false
 }
 
 // removeStaleKumaContainers removes the test containers whose owning process
@@ -135,6 +170,10 @@ func removeStaleKumaContainers(pool *dockertest.Pool) {
 			Force:         true,
 			RemoveVolumes: true,
 		})
+		if _, ok := errors.AsType[*docker.NoSuchContainer](err); ok {
+			continue // Another run removed it first.
+		}
+
 		if err != nil {
 			log.Printf("Warning: could not remove stale test container %.12s: %v", stale.ID, err)
 
@@ -172,7 +211,9 @@ func startKumaContainer(pool *dockertest.Pool) (*dockertest.Resource, error) {
 		Env:        kumaContainerEnv(),
 		Labels:     map[string]string{kumaOwnerLabel: kumaOwner()},
 	}, func(config *docker.HostConfig) {
-		// set AutoRemove to true so that stopped container goes away by itself
+		// set AutoRemove to true so that stopped container goes away by itself.
+		// It does not help a container whose owner died: that one keeps running
+		// and is removed by removeStaleKumaContainers.
 		config.AutoRemove = true
 		config.RestartPolicy = docker.RestartPolicy{
 			Name: "no",

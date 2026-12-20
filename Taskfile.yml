@@ -35,10 +35,22 @@ tasks:
   test:
     desc: "Run tests"
     vars:
+      # Linux aarch64 kernels with a 39-bit address space cannot run the race
+      # detector, which needs 48 bits. On a 48-bit kernel the stack is mapped
+      # at 0xffff..., so only a clean "no match" (grep exit 1) drops -race.
       RACE:
         sh: |
-          if [ "$(uname -sm)" = "Linux aarch64" ] && ! grep -q '^ffff.*\[stack\]' /proc/self/maps; then
-            echo "WARNING: race detector needs a 48-bit address space, running without -race" >&2
+          if [ "$(uname -sm)" = "Linux aarch64" ]; then
+            rc=0
+            grep -q '^ffff.*\[stack\]' /proc/self/maps || rc=$?
+            if [ "$rc" -eq 1 ]; then
+              echo "WARNING: the kernel has a 39-bit address space, the race detector needs 48 bits, running without -race" >&2
+            elif [ "$rc" -ne 0 ]; then
+              echo "ERROR: cannot probe the address space (grep exit $rc)" >&2
+              exit "$rc"
+            else
+              echo "-race"
+            fi
           else
             echo "-race"
           fi
@@ -101,7 +113,7 @@ tasks:
         # covers the shard discovery above, so that a hung run is killed by Go,
         # with the goroutine dump that says where it hung, rather than by
         # GitHub, which only reports an exit code. A shard normally finishes in
-        # under two minutes, so 5 minutes is ample headroom while keeping the
+        # under two minutes, so 5 minutes is ample headroom (an unsharded local run uses 900s, see TIMEOUT) while keeping the
         # cost of a hang well short of the CI budget.
         go test -v -shuffle on -coverprofile coverage.out -timeout {{.TIMEOUT}} \
           -parallel {{.PARALLEL}} -run "$run" ./...
