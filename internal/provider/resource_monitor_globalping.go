@@ -520,11 +520,11 @@ func populateGlobalpingOptionalFields(
 	}
 
 	if len(globalpingMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, globalpingMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, globalpingMonitor.NotificationIDs)
 		diags.Append(d...)
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, globalpingMonitor.Tags, data.Tags, diags)

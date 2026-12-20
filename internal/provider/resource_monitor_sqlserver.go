@@ -237,7 +237,7 @@ func (r *MonitorSQLServerResource) Read(
 	}
 
 	if len(sqlserverMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, sqlserverMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, sqlserverMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -245,7 +245,7 @@ func (r *MonitorSQLServerResource) Read(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Conditions = populateConditions(ctx, sqlserverMonitor.Conditions, &resp.Diagnostics)

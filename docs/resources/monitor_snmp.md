@@ -132,7 +132,7 @@ resource "uptimekuma_monitor_snmp" "write_only" {
 - `json_path` (String) JSON path for extracting value from SNMP response
 - `json_path_operator` (String) Comparison operator for JSON path result. Valid values: `>`, `>=`, `<`, `<=`, `!=`, `==`, `contains`
 - `max_retries` (Number) Maximum number of retries
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `port` (Number) SNMP device port
 - `resend_interval` (Number) Resend interval in seconds

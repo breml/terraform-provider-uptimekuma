@@ -222,7 +222,7 @@ func (r *MonitorPingResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	if len(pingMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, pingMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, pingMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -230,7 +230,7 @@ func (r *MonitorPingResource) Read(ctx context.Context, req resource.ReadRequest
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, pingMonitor.Tags, data.Tags, &resp.Diagnostics)

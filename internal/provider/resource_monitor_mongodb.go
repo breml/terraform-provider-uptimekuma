@@ -252,7 +252,7 @@ func (r *MonitorMongoDBResource) Read(
 	}
 
 	if len(mongoDBMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, mongoDBMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, mongoDBMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -260,7 +260,7 @@ func (r *MonitorMongoDBResource) Read(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Conditions = populateConditions(ctx, mongoDBMonitor.Conditions, &resp.Diagnostics)

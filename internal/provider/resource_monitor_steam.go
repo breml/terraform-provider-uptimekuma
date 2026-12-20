@@ -349,11 +349,11 @@ func populateSteamOptionalFields(
 	}
 
 	if len(steamMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, steamMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, steamMonitor.NotificationIDs)
 		diags.Append(d...)
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, steamMonitor.Tags, data.Tags, diags)

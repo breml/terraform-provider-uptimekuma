@@ -261,7 +261,7 @@ func (r *MonitorPM2Resource) Read(
 	}
 
 	if len(pm2Monitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, pm2Monitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, pm2Monitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 
 		if resp.Diagnostics.HasError() {
@@ -270,7 +270,7 @@ func (r *MonitorPM2Resource) Read(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, pm2Monitor.Tags, data.Tags, &resp.Diagnostics)

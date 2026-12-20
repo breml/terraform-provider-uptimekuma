@@ -301,11 +301,11 @@ func populateOptionalFieldsForRadius(
 	}
 
 	if len(radiusMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, radiusMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, radiusMonitor.NotificationIDs)
 		diags.Append(d...)
 		m.NotificationIDs = notificationIDs
 	} else {
-		m.NotificationIDs = types.ListNull(types.Int64Type)
+		m.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 }
 

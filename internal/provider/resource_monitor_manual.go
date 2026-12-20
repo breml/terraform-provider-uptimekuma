@@ -356,7 +356,7 @@ func (r *MonitorManualResource) Read(
 	}
 
 	if len(manualMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, manualMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, manualMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 
 		if resp.Diagnostics.HasError() {
@@ -365,7 +365,7 @@ func (r *MonitorManualResource) Read(
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, manualMonitor.Tags, data.Tags, &resp.Diagnostics)

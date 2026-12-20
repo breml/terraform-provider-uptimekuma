@@ -221,7 +221,7 @@ func (r *MonitorRedisResource) Read(ctx context.Context, req resource.ReadReques
 	}
 
 	if len(redisMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, redisMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, redisMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -229,7 +229,7 @@ func (r *MonitorRedisResource) Read(ctx context.Context, req resource.ReadReques
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Conditions = populateConditions(ctx, redisMonitor.Conditions, &resp.Diagnostics)

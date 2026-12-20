@@ -346,11 +346,11 @@ func populateOptionalFieldsForKafkaProducer(
 	}
 
 	if len(kafkaMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, kafkaMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, kafkaMonitor.NotificationIDs)
 		diags.Append(d...)
 		m.NotificationIDs = notificationIDs
 	} else {
-		m.NotificationIDs = types.ListNull(types.Int64Type)
+		m.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 }
 

@@ -176,13 +176,13 @@ func populateOptionalFieldsForDocker(
 		m.Parent = types.Int64Null()
 	}
 
-	// Convert notification IDs list if present.
+	// Convert notification IDs if present.
 	if len(dockerMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, dockerMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, dockerMonitor.NotificationIDs)
 		diags.Append(d...)
 		m.NotificationIDs = notificationIDs
 	} else {
-		m.NotificationIDs = types.ListNull(types.Int64Type)
+		m.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 }
 

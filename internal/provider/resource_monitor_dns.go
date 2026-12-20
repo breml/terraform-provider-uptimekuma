@@ -236,7 +236,7 @@ func (r *MonitorDNSResource) Read(ctx context.Context, req resource.ReadRequest,
 	}
 
 	if len(dnsMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, dnsMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, dnsMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -244,7 +244,7 @@ func (r *MonitorDNSResource) Read(ctx context.Context, req resource.ReadRequest,
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Conditions = populateConditions(ctx, dnsMonitor.Conditions, &resp.Diagnostics)

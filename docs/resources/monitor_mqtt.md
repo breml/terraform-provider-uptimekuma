@@ -129,7 +129,7 @@ resource "uptimekuma_monitor_mqtt" "write_only" {
 - `mqtt_success_message` (String) Expected message for keyword check
 - `mqtt_username` (String) MQTT username for authentication
 - `mqtt_websocket_path` (String) WebSocket path for WebSocket connections
-- `notification_ids` (List of Number) List of notification IDs
+- `notification_ids` (Set of Number) Set of notification IDs
 - `parent` (Number) Parent monitor ID for hierarchical organization
 - `port` (Number) MQTT broker port
 - `resend_interval` (Number) Resend interval in seconds

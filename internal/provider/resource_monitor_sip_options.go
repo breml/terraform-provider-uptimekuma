@@ -216,7 +216,7 @@ func (r *MonitorSIPOptionsResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	if len(sipOptionsMonitor.NotificationIDs) > 0 {
-		notificationIDs, diags := types.ListValueFrom(ctx, types.Int64Type, sipOptionsMonitor.NotificationIDs)
+		notificationIDs, diags := types.SetValueFrom(ctx, types.Int64Type, sipOptionsMonitor.NotificationIDs)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -224,7 +224,7 @@ func (r *MonitorSIPOptionsResource) Read(ctx context.Context, req resource.ReadR
 
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, sipOptionsMonitor.Tags, data.Tags, &resp.Diagnostics)

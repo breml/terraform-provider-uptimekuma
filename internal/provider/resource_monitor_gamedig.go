@@ -351,11 +351,11 @@ func populateGameDigOptionalFields(
 	}
 
 	if len(gameDigMonitor.NotificationIDs) > 0 {
-		notificationIDs, d := types.ListValueFrom(ctx, types.Int64Type, gameDigMonitor.NotificationIDs)
+		notificationIDs, d := types.SetValueFrom(ctx, types.Int64Type, gameDigMonitor.NotificationIDs)
 		diags.Append(d...)
 		data.NotificationIDs = notificationIDs
 	} else {
-		data.NotificationIDs = types.ListNull(types.Int64Type)
+		data.NotificationIDs = types.SetNull(types.Int64Type)
 	}
 
 	data.Tags = handleMonitorTagsRead(ctx, gameDigMonitor.Tags, data.Tags, diags)
