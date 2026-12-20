@@ -2,8 +2,11 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
@@ -15,7 +18,10 @@ import (
 	"github.com/breml/go-uptime-kuma-client/dockerhost"
 )
 
-var _ resource.Resource = &DockerHostResource{}
+var (
+	_ resource.Resource                = &DockerHostResource{}
+	_ resource.ResourceWithImportState = &DockerHostResource{}
+)
 
 // NewDockerHostResource returns a new instance of the docker host resource.
 func NewDockerHostResource() resource.Resource {
@@ -186,4 +192,23 @@ func (r *DockerHostResource) Delete(ctx context.Context, req resource.DeleteRequ
 	// Call API to delete Docker host.
 	err := r.client.DeleteDockerHost(ctx, data.ID.ValueInt64())
 	deletedWithoutEvent(&resp.Diagnostics, err, "failed to delete docker host")
+}
+
+// ImportState imports an existing Docker host by ID.
+func (*DockerHostResource) ImportState(
+	ctx context.Context,
+	req resource.ImportStateRequest,
+	resp *resource.ImportStateResponse,
+) {
+	id, err := strconv.ParseInt(req.ID, 10, 64)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Invalid Import ID",
+			fmt.Sprintf("Import ID must be a valid integer, got: %s", req.ID),
+		)
+
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }
