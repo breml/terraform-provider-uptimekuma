@@ -354,8 +354,11 @@ Uptime Kuma has no command that returns one incident, so Read uses `GetIncident`
 through `getIncidentHistory`. It returns `kuma.ErrNotFound` (slug or incident gone, Read removes the
 resource) or `kuma.ErrIncidentNotLocated` when the history skipped incidents (Uptime Kuma pages by
 `created_date` at second precision, so more than a page of 10 incidents created within one second
-cannot all be listed); Read then warns and keeps the prior state, because retrying does not help
-and an error would block every plan. An import (no title in state) errors instead.
+cannot all be listed; the client also returns it, for that call only, when incidents are created or
+deleted while it pages). Read then warns and keeps the prior state, because in the first case
+retrying does not help and an error would block every plan. An import (no title in state) errors
+instead. Update maps `kuma.ErrNotFound` to an error pointing at `terraform state rm`, since an
+incident kept that way may be gone.
 `postIncident` always pins, so Create follows up with `EditIncident` when `pin = false`; Update
 always uses `EditIncident`, which turns an unknown style into `warning` (hence the `style` default
 and `OneOf`). Delete calls `DeleteIncident`. State with `id = 0`, written before the client returned
@@ -840,7 +843,7 @@ did not request - from this client's `Resync`, from a proxy saved with
 never arrives is an error (wrapping `kuma.ErrUpdateEventTimeout` when the ack came
 but the broadcast did not), never the stale cache.
 
-Besides `GetTag`, the getters that read the ack itself are
+Besides `GetTag` and `GetIncident`, the getters that read the ack itself are
 `GetMonitor`/`GetMonitorAs`, `GetMaintenance` and `GetStatusPage`. So the getters
 fall into three tiers, and `GetMonitors` into none of them:
 
@@ -1344,11 +1347,14 @@ was: a live monitor silently dropped from state, recreated as a duplicate on the
 next apply.
 
 A write never produces `kuma.ErrNotFound` either, except the incident writes
-(`PostIncident`, `EditIncident`, `DeleteIncident`, `ResolveIncident`; every
-incident command goes through the client's `incidentEmit`, which maps the
-server's "slug is not found" to the sentinel), so an
-`errors.Is(err, kuma.ErrNotFound)` branch on anything but those is
-dead code that reads as an idempotency guarantee the provider does not have.
+that go through the client's `incidentEmit` (`PostIncident`, `EditIncident`,
+`DeleteIncident`, `ResolveIncident`; not `UnpinIncident`, which uses plain
+`syncEmit`). `incidentEmit` maps the server's "slug is not found" and "Incident
+not found or access denied" to the sentinel; `PostIncident` returns it only for
+an unknown slug, because posting an unknown incident ID creates a new incident.
+So an `errors.Is(err, kuma.ErrNotFound)` branch on anything but those getters
+and incident writes is dead code that reads as an idempotency guarantee the
+provider does not have.
 
 ### List/Nested Object Handling
 

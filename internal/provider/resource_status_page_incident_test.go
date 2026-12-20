@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	fwresource "github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -19,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	kuma "github.com/breml/go-uptime-kuma-client"
+	"github.com/breml/go-uptime-kuma-client/statuspage"
 )
 
 const statusPageIncidentAddr = "uptimekuma_status_page_incident.test"
@@ -450,6 +454,175 @@ func TestAccStatusPageIncidentResource_importMissing(t *testing.T) {
 				ImportState:   true,
 				ImportStateId: slug + "/999999999",
 				ExpectError:   regexp.MustCompile(`Cannot import non-existent remote object`),
+			},
+		},
+	})
+}
+
+// TestStatusPageIncidentReadRemovesStateWithoutID verifies that Read drops
+// state with id = 0, as written by provider versions before the client returned
+// the incident ID, with a warning and without asking the server.
+func TestStatusPageIncidentReadRemovesStateWithoutID(t *testing.T) {
+	ctx := t.Context()
+	r := &StatusPageIncidentResource{}
+
+	var schemaResp fwresource.SchemaResponse
+
+	r.Schema(ctx, fwresource.SchemaRequest{}, &schemaResp)
+
+	state := tfsdk.State{Schema: schemaResp.Schema}
+
+	diags := state.Set(ctx, &StatusPageIncidentResourceModel{
+		ID:              types.Int64Value(0),
+		StatusPageSlug:  types.StringValue("legacy-status"),
+		Title:           types.StringValue("Legacy Incident"),
+		Content:         types.StringValue("Created by v0.7.0"),
+		Style:           types.StringNull(),
+		Pin:             types.BoolValue(false),
+		Active:          types.BoolNull(),
+		CreatedDate:     types.StringNull(),
+		LastUpdatedDate: types.StringNull(),
+	})
+	if diags.HasError() {
+		t.Fatalf("set state: %v", diags)
+	}
+
+	resp := fwresource.ReadResponse{State: state}
+
+	r.Read(ctx, fwresource.ReadRequest{State: state}, &resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("want no error, got %v", resp.Diagnostics.Errors())
+	}
+
+	if !resp.State.Raw.IsNull() {
+		t.Error("want the resource removed from state")
+	}
+
+	warnings := resp.Diagnostics.Warnings()
+	if len(warnings) != 1 || warnings[0].Summary() != "Incident without ID removed from state" {
+		t.Errorf("want one warning about the missing ID, got %v", warnings)
+	}
+}
+
+// TestAccStatusPageIncidentResourceUpgradeFromV070 pins the upgrade from
+// v0.7.0, whose client never returned the incident ID, so its state holds
+// id = 0: the refresh removes that state and the incident is created again,
+// now with an ID. It is skipped on Uptime Kuma 3.x, where the client in v0.7.0
+// has a reconnect race.
+func TestAccStatusPageIncidentResourceUpgradeFromV070(t *testing.T) {
+	testAccSkipFromKumaMajor(t, 3)
+
+	slug := acctest.RandomWithPrefix("test-incident-upgrade")
+	config := testAccStatusPageIncidentResourceConfig(
+		slug,
+		testAccIncidentAttrs("Legacy Incident", "Created by v0.7.0", ""),
+	)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck: func() { testAccPreCheck(t) },
+		Steps: []resource.TestStep{
+			{
+				ExternalProviders: map[string]resource.ExternalProvider{
+					"uptimekuma": {
+						Source:            "breml/uptimekuma",
+						VersionConstraint: "0.7.0",
+					},
+				},
+				Config: config,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(statusPageIncidentAddr, tfjsonpath.New("id"), knownvalue.Int64Exact(0)),
+				},
+			},
+			{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Config:                   config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(statusPageIncidentAddr, plancheck.ResourceActionCreate),
+					},
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(
+						statusPageIncidentAddr,
+						tfjsonpath.New("id"),
+						knownvalue.Int64Func(func(v int64) error {
+							if v <= 0 {
+								return fmt.Errorf("id must be positive, got %d", v)
+							}
+
+							return nil
+						}),
+					),
+				},
+			},
+		},
+	})
+}
+
+// TestAccStatusPageIncidentResource_drift verifies that Read picks up an
+// incident edited outside Terraform, so that the next apply reverts the edit.
+func TestAccStatusPageIncidentResource_drift(t *testing.T) {
+	slug := acctest.RandomWithPrefix("test-incident-drift")
+	kumaClient := testAccOutOfBandClient(t)
+	config := testAccStatusPageIncidentResourceConfig(
+		slug,
+		testAccIncidentAttrs("Managed", "Managed content", "  style = \"info\"\n  pin   = true\n"),
+	)
+
+	var incidentID int64
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: func(s *terraform.State) error {
+					id, err := testAccStatusPageIncidentID(s)
+					incidentID = id
+
+					return err
+				},
+			},
+			{
+				PreConfig: func() {
+					ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+					defer cancel()
+
+					err := kumaClient.EditIncident(ctx, slug, &statuspage.Incident{
+						ID:      incidentID,
+						Title:   "Changed",
+						Content: "Changed content",
+						Style:   "danger",
+						Pin:     false,
+					})
+					if err != nil {
+						t.Fatalf("edit incident %d out of band: %v", incidentID, err)
+					}
+				},
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(statusPageIncidentAddr, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: func(_ *terraform.State) error {
+					ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+					defer cancel()
+
+					incident, err := kumaClient.GetIncident(ctx, slug, incidentID)
+					if err != nil {
+						return fmt.Errorf("get incident %d: %w", incidentID, err)
+					}
+
+					if incident.Title != "Managed" || incident.Content != "Managed content" ||
+						incident.Style != "info" || !incident.Pin {
+						return fmt.Errorf("out-of-band edit not reverted on the server: %+v", incident)
+					}
+
+					return nil
+				},
 			},
 		},
 	})

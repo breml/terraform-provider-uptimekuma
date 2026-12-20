@@ -277,14 +277,17 @@ func (r *StatusPageIncidentResource) Read(ctx context.Context, req resource.Read
 
 	case errors.Is(err, kuma.ErrIncidentNotLocated) && !data.Title.IsNull():
 		// The incident may well exist, but Uptime Kuma's incident history skips
-		// it. Retrying does not help, so an error here would block every plan;
-		// keep the prior state instead.
+		// it. If the skip is permanent (too many incidents created within one
+		// second), an error here would block every plan; keep the prior state
+		// instead.
 		resp.Diagnostics.AddWarning(
 			"Incident not refreshed",
 			fmt.Sprintf(
 				"%s. Uptime Kuma's incident history skips incidents when more than fit on one page "+
-					"were created within the same second, so changes made outside Terraform to this "+
-					"incident are not detected.",
+					"were created within the same second, and it can miss incidents while other "+
+					"incidents on the status page are created or deleted. Changes made outside "+
+					"Terraform to this incident are not detected by this refresh; if incidents were "+
+					"created or deleted concurrently, a later refresh may succeed.",
 				err,
 			),
 		)
@@ -317,6 +320,23 @@ func (r *StatusPageIncidentResource) Update(
 	incident := incidentFromModel(&data)
 
 	err := r.client.EditIncident(ctx, data.StatusPageSlug.ValueString(), incident)
+	if errors.Is(err, kuma.ErrNotFound) {
+		// Read keeps an incident it could not locate in the history, so the
+		// incident may have been deleted outside Terraform without Read noticing.
+		resp.Diagnostics.AddError(
+			"Incident no longer exists",
+			fmt.Sprintf(
+				"The incident %d on status page %q could not be updated because it no longer exists: %s. "+
+					"Remove it from state with `terraform state rm`, and apply again to create it anew.",
+				data.ID.ValueInt64(),
+				data.StatusPageSlug.ValueString(),
+				err,
+			),
+		)
+
+		return
+	}
+
 	if err != nil {
 		resp.Diagnostics.AddError("failed to update incident", err.Error())
 		return
