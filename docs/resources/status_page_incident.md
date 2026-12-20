@@ -3,12 +3,12 @@
 page_title: "uptimekuma_status_page_incident Resource - uptimekuma"
 subcategory: ""
 description: |-
-  Status page incident resource
+  Status page incident resource. Destroying the resource deletes the incident from the status page.
 ---
 
 # uptimekuma_status_page_incident (Resource)
 
-Status page incident resource
+Status page incident resource. Destroying the resource deletes the incident from the status page.
 
 ## Example Usage
 
@@ -40,8 +40,23 @@ resource "uptimekuma_status_page_incident" "example" {
 ### Optional
 
 - `pin` (Boolean) Pin incident to top of status page
-- `style` (String) Incident style/severity (e.g., info, warning, danger, primary, light, dark)
+- `style` (String) Incident style/severity, one of `info`, `warning`, `danger`, `primary`, `light` or `dark`. Defaults to `warning`.
 
 ### Read-Only
 
+- `active` (Boolean) Whether the incident is active. It is `false` once the incident has been resolved in Uptime Kuma.
+- `created_date` (String) When the incident was created, in UTC, as Uptime Kuma reports it.
 - `id` (Number) Incident ID
+- `last_updated_date` (String) When the incident was last edited, in UTC, as Uptime Kuma reports it. Null if it never was.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import an incident by the slug of its status page and its ID, separated by a
+# slash.
+terraform import uptimekuma_status_page_incident.example example-status/42
+```

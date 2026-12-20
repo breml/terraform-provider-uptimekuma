@@ -350,6 +350,16 @@ pattern with type-specific fields:
 - `uptimekuma_status_page` - Public status pages with monitor groups
 - `uptimekuma_status_page_incident` - Status page incidents
 
+Uptime Kuma has no command that returns one incident, so Read uses `GetIncident`, which pages
+through `getIncidentHistory`. It returns `kuma.ErrNotFound` (slug or incident gone, Read removes the
+resource) or `kuma.ErrIncidentNotLocated` when the history skipped incidents (Uptime Kuma pages by a
+strict `created_date <` at second precision); Read then warns and keeps the prior state, because
+the skip can last and an error would block every plan. An import (no title in state) errors instead.
+`postIncident` always pins, so Create follows up with `EditIncident` when `pin = false`; Update
+always uses `EditIncident`, which turns an unknown style into `warning` (hence the `style` default
+and `OneOf`). Delete calls `DeleteIncident`. State with `id = 0`, written before the client returned
+the ID, is removed by Read with a warning. Import ID: `<status_page_slug>/<incident_id>`.
+
 ### Maintenance Resources
 
 - `uptimekuma_maintenance` - Scheduled maintenance windows
@@ -837,7 +847,7 @@ fall into three tiers, and `GetMonitors` into none of them:
 | --- | --- | --- |
 | `GetNotification`, `GetProxy`, `GetDockerHost`, and the cache-backed lists other than `GetMonitors` | `kuma.ErrNotFound` or an empty list | `readWithResync` / `findWithResync`, then `removeOnMiss` / `reportMiss` |
 | `GetMonitor`, `GetMonitorAs`, `GetMaintenance`, `GetStatusPage` | the server's or the client's prose | `suspectedNotFound`, then `removeOnServerMiss` |
-| `GetTag` | `kuma.ErrNotFound` from a live response | `errors.Is` directly, no resync |
+| `GetTag`, `GetIncident` | `kuma.ErrNotFound` from a live response | `errors.Is` directly, no resync |
 
 `GetMonitors` has two uses of its own. `monitorExists` is the veto
 `removeMonitorOnServerMiss` hands to `removeOnServerMissWithoutResync` (the second
@@ -1301,10 +1311,10 @@ A bare `errors.Is(err, kuma.ErrNotFound)` on a monitor getter is *not* the patte
 `GetMonitor`/`GetMonitorAs` never produce that sentinel, so the branch would be dead
 (see the end of this section).
 
-Only five getters produce `kuma.ErrNotFound`: `GetNotification`, `GetProxy`,
-`GetTag`, `GetMonitorTags` and `GetDockerHost`. Four of those serve from the
-cache; `GetTag` is the odd one out, filtering a live `getTags` response, so it
-returns the sentinel without being cache-backed and must *not* be routed through
+Only six getters produce `kuma.ErrNotFound`: `GetNotification`, `GetProxy`,
+`GetTag`, `GetIncident`, `GetMonitorTags` and `GetDockerHost`. Four of those serve
+from the cache; `GetTag` and `GetIncident` are the odd ones out, reading a live
+server response, so they return the sentinel without being cache-backed and must *not* be routed through
 `readWithResync` / `removeOnMiss` - doing so would resync on every tag read and
 refuse to drop a genuinely deleted tag from state.
 
@@ -1330,8 +1340,9 @@ unchecked is what
 was: a live monitor silently dropped from state, recreated as a duplicate on the
 next apply.
 
-A write never produces `kuma.ErrNotFound` either, so an
-`errors.Is(err, kuma.ErrNotFound)` branch on anything but those five getters is
+A write never produces `kuma.ErrNotFound` either, except the incident writes
+(`EditIncident`, `DeleteIncident`, `ResolveIncident`), so an
+`errors.Is(err, kuma.ErrNotFound)` branch on anything but those is
 dead code that reads as an idempotency guarantee the provider does not have.
 
 ### List/Nested Object Handling
