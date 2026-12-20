@@ -45,9 +45,9 @@ resource "uptimekuma_status_page_incident" "example" {
 ### Read-Only
 
 - `active` (Boolean) Whether the incident is active. It is `false` once the incident has been resolved in Uptime Kuma.
-- `created_date` (String) When the incident was created, in UTC, as Uptime Kuma reports it.
+- `created_date` (String) When the incident was created, as an RFC 3339 timestamp in UTC.
 - `id` (Number) Incident ID
-- `last_updated_date` (String) When the incident was last edited, in UTC, as Uptime Kuma reports it. Null if it never was.
+- `last_updated_date` (String) When the incident was last edited, as an RFC 3339 timestamp in UTC. Null if it never was. Creating an incident with `pin = false` (the default) edits it once to unpin it, so it is set from the start.
 
 ## Import
 

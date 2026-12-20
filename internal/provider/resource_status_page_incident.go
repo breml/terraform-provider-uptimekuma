@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -137,15 +138,16 @@ func (*StatusPageIncidentResource) Schema(
 				},
 			},
 			"created_date": schema.StringAttribute{
-				MarkdownDescription: "When the incident was created, in UTC, as Uptime Kuma reports it.",
+				MarkdownDescription: "When the incident was created, as an RFC 3339 timestamp in UTC.",
 				Computed:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"last_updated_date": schema.StringAttribute{
-				MarkdownDescription: "When the incident was last edited, in UTC, as Uptime Kuma reports it. Null " +
-					"if it never was.",
+				MarkdownDescription: "When the incident was last edited, as an RFC 3339 timestamp in UTC. Null " +
+					"if it never was. Creating an incident with `pin = false` (the default) edits it once to " +
+					"unpin it, so it is set from the start.",
 				Computed: true,
 			},
 		},
@@ -180,8 +182,17 @@ func incidentToModel(incident *statuspage.Incident, data *StatusPageIncidentReso
 	data.Style = types.StringValue(incident.Style)
 	data.Pin = types.BoolValue(incident.Pin)
 	data.Active = types.BoolValue(incident.Active)
-	data.CreatedDate = stringOrNull(incident.CreatedDate)
-	data.LastUpdatedDate = stringOrNull(incident.LastUpdatedDate)
+	data.CreatedDate = timeOrNull(incident.CreatedDate)
+	data.LastUpdatedDate = timeOrNull(incident.LastUpdatedDate)
+}
+
+// timeOrNull formats t as RFC 3339 in UTC, or returns null for the zero time.
+func timeOrNull(t time.Time) types.String {
+	if t.IsZero() {
+		return types.StringNull()
+	}
+
+	return types.StringValue(t.UTC().Format(time.RFC3339))
 }
 
 // Create creates a new resource.
@@ -266,14 +277,14 @@ func (r *StatusPageIncidentResource) Read(ctx context.Context, req resource.Read
 
 	case errors.Is(err, kuma.ErrIncidentNotLocated) && !data.Title.IsNull():
 		// The incident may well exist, but Uptime Kuma's incident history skips
-		// it. That can last until newer incidents move the page boundary, so an
-		// error here would block every plan; keep the prior state instead.
+		// it. Retrying does not help, so an error here would block every plan;
+		// keep the prior state instead.
 		resp.Diagnostics.AddWarning(
 			"Incident not refreshed",
 			fmt.Sprintf(
-				"%s. Uptime Kuma's incident history skips incidents created in the same second as the "+
-					"last one of a page, so changes made outside Terraform to this incident are not "+
-					"detected until it is listed again.",
+				"%s. Uptime Kuma's incident history skips incidents when more than fit on one page "+
+					"were created within the same second, so changes made outside Terraform to this "+
+					"incident are not detected.",
 				err,
 			),
 		)

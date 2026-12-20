@@ -109,6 +109,16 @@ resource "uptimekuma_status_page_incident" "test" {
 `, incidentAttrs)
 }
 
+// checkRFC3339 verifies that a date attribute is an RFC 3339 timestamp.
+func checkRFC3339(value string) error {
+	_, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return fmt.Errorf("not an RFC 3339 timestamp: %w", err)
+	}
+
+	return nil
+}
+
 func testAccIncidentAttrs(title string, content string, extra string) string {
 	return fmt.Sprintf("  title   = %q\n  content = %q\n%s", title, content, extra)
 }
@@ -167,7 +177,7 @@ func TestAccStatusPageIncidentResource(t *testing.T) {
 					statecheck.ExpectKnownValue(
 						statusPageIncidentAddr,
 						tfjsonpath.New("created_date"),
-						knownvalue.NotNull(),
+						knownvalue.StringFunc(checkRFC3339),
 					),
 				},
 			},
@@ -262,7 +272,7 @@ func TestAccStatusPageIncidentResourceUpdate(t *testing.T) {
 					statecheck.ExpectKnownValue(
 						statusPageIncidentAddr,
 						tfjsonpath.New("last_updated_date"),
-						knownvalue.NotNull(),
+						knownvalue.StringFunc(checkRFC3339),
 					),
 				},
 			},
@@ -417,7 +427,10 @@ func TestAccStatusPageIncidentResource_disappears(t *testing.T) {
 }
 
 // TestAccStatusPageIncidentResource_importMissing verifies that importing an
-// incident that does not exist reports it as a non-existent remote object.
+// incident that does not exist on an existing status page reports it as a
+// non-existent remote object. The first step creates the status page, because
+// an import step never applies its config: without it the import would only
+// exercise a missing status page.
 func TestAccStatusPageIncidentResource_importMissing(t *testing.T) {
 	slug := acctest.RandomWithPrefix("test-incident-import-missing")
 
@@ -425,6 +438,9 @@ func TestAccStatusPageIncidentResource_importMissing(t *testing.T) {
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
+			{
+				Config: testAccStatusPageIncidentResourceConfig(slug, ""),
+			},
 			{
 				Config: testAccStatusPageIncidentResourceConfig(
 					slug,
